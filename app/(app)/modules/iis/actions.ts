@@ -182,12 +182,17 @@ export async function databaseRowAction(formData: FormData): Promise<void> {
 
   const id = text(formData, "id");
   const intent = text(formData, "intent");
+  const returnTo = text(formData, "returnTo");
   if (!id) return;
 
   if (intent === "delete") await deleteDatabase(id);
   else await setDatabaseActive(id, intent === "activate");
 
   revalidate();
+
+  // Back to the view the button was pressed in, filters and all.
+  const back = returnTo.startsWith("?") && returnTo.length < 400 ? returnTo : "";
+  redirect(`/modules/iis/databases${back}`);
 }
 
 export async function saveMysqlAction(

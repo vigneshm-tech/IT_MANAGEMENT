@@ -14,7 +14,6 @@
 
 import { isSupabaseConfigured } from "../config";
 import { createSupabaseServerClient } from "../supabase/server";
-import { demoBillingReport, setDemoBillingReport } from "./demo";
 import { parseBillingReport, reportTotals } from "./report";
 import type { BillingReport } from "./types";
 
@@ -47,7 +46,8 @@ function reportFromRow(row: BillingRow): BillingReport | null {
 
 /** The newest snapshot, or `null` when nothing has ever been posted. */
 export async function latestBillingReport(): Promise<BillingReport | null> {
-  if (!isSupabaseConfigured) return demoBillingReport();
+  // Demo mode has no snapshot: the page says so rather than inventing one.
+  if (!isSupabaseConfigured) return null;
 
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase
@@ -80,7 +80,6 @@ export async function saveBillingReport(
   const totals = reportTotals(report);
 
   if (!isSupabaseConfigured) {
-    setDemoBillingReport(report);
     return { ok: true, report, receivedAt };
   }
 
