@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { openSecret, sealSecret } from "../lib/agents/secrets";
 import {
-  BILLING_DEFAULT_INTERVAL,
-  billingSettingsForAgent,
-  clampBillingInterval,
+  DATABASE_DEFAULT_INTERVAL,
+  databaseSettingsForAgent,
+  clampDatabaseInterval,
   parseDatabases,
   saveDatabaseTarget,
   setDatabaseTargetEnabled,
@@ -65,16 +65,16 @@ test("databases are split, trimmed and de-duplicated", () => {
 });
 
 test("the interval is clamped to something a POS can live with", () => {
-  assert.equal(clampBillingInterval(1), 300);
-  assert.equal(clampBillingInterval(999_999), 86_400);
-  assert.equal(clampBillingInterval("nonsense"), BILLING_DEFAULT_INTERVAL);
+  assert.equal(clampDatabaseInterval(1), 300);
+  assert.equal(clampDatabaseInterval(999_999), 86_400);
+  assert.equal(clampDatabaseInterval("nonsense"), DATABASE_DEFAULT_INTERVAL);
 });
 
 test("check-in settings carry the connection, and only when enabled", async () => {
   const saved = await saveDatabaseTarget("agent-1", input);
   assert.ok(saved.ok, saved.ok ? "" : saved.error);
 
-  const settings = await billingSettingsForAgent("agent-1", 1800);
+  const settings = await databaseSettingsForAgent("agent-1", 1800);
   assert.equal(settings.enabled, true);
   assert.equal(settings.intervalSeconds, 1800);
   assert.equal(settings.targets.length, 1);
@@ -85,12 +85,12 @@ test("check-in settings carry the connection, and only when enabled", async () =
   assert.deepEqual(target.databases, ["eShopaid_Ajfan"]);
 
   // Another agent is not told about this one's databases.
-  const other = await billingSettingsForAgent("agent-2", 1800);
+  const other = await databaseSettingsForAgent("agent-2", 1800);
   assert.equal(other.targets.length, 0);
   assert.equal(other.enabled, false);
 
   // Paused means absent from the answer, not present and ignored.
   await setDatabaseTargetEnabled(saved.ok ? saved.id : "", false);
-  const paused = await billingSettingsForAgent("agent-1", 1800);
+  const paused = await databaseSettingsForAgent("agent-1", 1800);
   assert.equal(paused.targets.length, 0);
 });

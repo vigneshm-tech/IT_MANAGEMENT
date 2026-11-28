@@ -1,4 +1,4 @@
-import type { AgentBillingTarget } from "../portal.js";
+import type { AgentDatabaseTarget } from "../portal.js";
 
 /**
  * The snapshot the portal draws, in the portal's own words.
@@ -42,7 +42,7 @@ export type TargetRead = {
   skipped: string[];
 };
 
-export type BillingSnapshot = {
+export type SnapshotReport = {
   meta: {
     reportDate: string;
     generated: string;
@@ -63,7 +63,7 @@ export type SnapshotTotals = {
   skipped: string[];
 };
 
-export type Snapshot = { report: BillingSnapshot; totals: SnapshotTotals };
+export type Snapshot = { report: SnapshotReport; totals: SnapshotTotals };
 
 export type CollectorContext = {
   /** Local midnight of the report day. */
@@ -71,7 +71,7 @@ export type CollectorContext = {
   log: (message: string, extra?: unknown) => void;
 };
 
-export type Collector = (target: AgentBillingTarget, context: CollectorContext) => Promise<TargetRead>;
+export type Collector = (target: AgentDatabaseTarget, context: CollectorContext) => Promise<TargetRead>;
 
 /** `YYYY-MM-DD` in the box's own timezone — the report is about *its* day. */
 export function localDate(date: Date): string {

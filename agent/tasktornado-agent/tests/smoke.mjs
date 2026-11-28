@@ -3,7 +3,7 @@
  * A round trip without a database, twice.
  *
  * First scenario: the portal sends no connections. The agent must check in,
- * understand the empty billing block, and say plainly that there is nothing to
+ * understand the empty database block, and say plainly that there is nothing to
  * read rather than posting an empty snapshot over the last good one.
  *
  * Second: the portal sends two connections that cannot be reached. The drivers
@@ -24,8 +24,8 @@ const entry = process.argv[2] ?? "main.js";
 const dir = mkdtempSync(join(tmpdir(), "tt-agent-"));
 mkdirSync(join(dir, "state"), { recursive: true });
 
-let billingTargets = [];
-const seen = { checkin: 0, billing: null };
+let databaseTargets = [];
+const seen = { checkin: 0, database: null };
 
 const unreachable = (engine, host, port) => ({
   id: `t-${engine}`,
@@ -61,11 +61,11 @@ const portal = createServer(async (request, response) => {
           nextInSeconds: 900,
           collect: ["inventory"],
           runRequested: false,
-          billing: {
-            enabled: billingTargets.length > 0,
+          database: {
+            enabled: databaseTargets.length > 0,
             intervalSeconds: 3600,
             lookbackDays: 7,
-            targets: billingTargets,
+            targets: databaseTargets,
           },
         },
       }),
@@ -73,8 +73,8 @@ const portal = createServer(async (request, response) => {
     return;
   }
 
-  if (request.url === "/api/v1/agents/billing") {
-    seen.billing = body;
+  if (request.url === "/api/v1/agents/database") {
+    seen.database = body;
     response.writeHead(200, { "content-type": "application/json" });
     response.end(JSON.stringify({ data: { databases: body.databases?.length ?? 0 } }));
     return;
@@ -114,7 +114,7 @@ writeFileSync(
 const version = await run(["--version"]);
 const empty = await run(["collect"]);
 
-billingTargets = [unreachable("sqlserver", "127.0.0.1", 1), unreachable("mysql", "127.0.0.1", 2)];
+databaseTargets = [unreachable("sqlserver", "127.0.0.1", 1), unreachable("mysql", "127.0.0.1", 2)];
 const refused = await run(["collect"]);
 portal.close();
 
@@ -124,7 +124,7 @@ const checks = [
   ["no connections is a failure, not a silent success", empty.code === 1],
   ["explains why", empty.out.includes("no database connection")],
   ["drivers load and the failure is reported", refused.code === 1 && /ECONNREFUSED|connect|could not be read/i.test(refused.out)],
-  ["nothing was posted over the last good snapshot", seen.billing === null],
+  ["nothing was posted over the last good snapshot", seen.database === null],
 ];
 
 let failed = 0;

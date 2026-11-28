@@ -1,15 +1,15 @@
 # TaskTornado server agent
 
 > **The native agent is the supported path now.** `tasktornado-agent`
-> (Windows MSI/EXE, Linux .deb/.rpm) collects the billing snapshot itself and
+> (Windows MSI/EXE, Linux .deb/.rpm) collects the database snapshot itself and
 > posts it, runs as a service, and has a local settings screen. See
 > [`tasktornado-agent/README.md`](tasktornado-agent/README.md) and
-> [`docs/agent/billing-collection.md`](../docs/agent/billing-collection.md).
+> [`docs/agent/database-collection.md`](../docs/agent/database-collection.md).
 >
 > The scripts below still check in and still work for inventory (`services`,
 > `patches`, `iis`, `events`) where a native install is not possible yet. They do
-> **not** collect billing: that needs a compiled agent, on purpose — a POS server
-> should not need an execution-policy change to report its bills.
+> **not** collect the database snapshot: that needs a compiled agent, on purpose —
+> a POS server should not need an execution-policy change to report its bills.
 
 One script per server — PowerShell on Windows, POSIX shell on Linux — installed
 as a **service** (a Windows service, or a systemd unit). It checks in

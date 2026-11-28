@@ -22,7 +22,7 @@ export type ApiScope =
   | "approvals:read"
   | "iis:read"
   | "iis:write"
-  | "billing:write";
+  | "database:write";
 
 export type ApiScopeDefinition = {
   id: ApiScope;
@@ -110,14 +110,14 @@ export const API_SCOPES: ApiScopeDefinition[] = [
   },
   {
     /**
-     * The billing snapshot is written by a scheduled script on a SQL Server. It
-     * replaces the whole picture, so — like the IIS ingest — the ceiling is
-     * `admin` on the module: an engineer may read the page, but only the IT
-     * manager and the platform owner may let a machine overwrite it.
+     * The database snapshot is written by a scheduled script or the server
+     * agent. It replaces the whole picture, so — like the IIS ingest — the
+     * ceiling is `admin` on the module: an engineer may read the register, but
+     * only the IT manager and the platform owner may let a machine overwrite it.
      */
-    id: "billing:write",
-    label: "Post the database billing report",
-    summary: "Replace the database and store billing snapshot — IT manager and super admin only",
+    id: "database:write",
+    label: "Post the database snapshot",
+    summary: "Replace the database snapshot — IT manager and super admin only",
     module: "iis",
     capability: "admin",
   },

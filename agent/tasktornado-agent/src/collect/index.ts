@@ -1,11 +1,11 @@
-import type { AgentBilling, AgentBillingTarget } from "../portal.js";
+import type { AgentDatabase, AgentDatabaseTarget } from "../portal.js";
 import type { Logger } from "../log.js";
 import { collectMySql } from "./mysql.js";
 import { collectSqlServer } from "./sqlserver.js";
 import {
   localDate,
   startOfToday,
-  type BillingSnapshot,
+  type SnapshotReport,
   type DatabaseRow,
   type ReportError,
   type Snapshot,
@@ -23,7 +23,7 @@ import {
  * exactly which one could not be read.
  */
 export async function collectAll(
-  billing: AgentBilling,
+  database: AgentDatabase,
   logger: Logger,
 ): Promise<{ snapshot: Snapshot; read: boolean }> {
   const today = startOfToday();
@@ -32,7 +32,7 @@ export async function collectAll(
   const databases = new Map<string, DatabaseRow>();
   const stores = new Map<string, StoreRow>();
 
-  const targets = billing.targets;
+  const targets = database.targets;
 
   for (const target of targets) {
     const clock = Date.now();
@@ -72,12 +72,12 @@ export async function collectAll(
     (a, b) => a.host.localeCompare(b.host) || a.db.localeCompare(b.db),
   );
 
-  const report: BillingSnapshot = {
+  const report: SnapshotReport = {
     meta: {
       reportDate: localDate(today),
       generated: new Date().toISOString(),
       servers: [...new Set(databaseRows.map((row) => row.host))],
-      lookback: Math.max(1, ...targets.map((target: AgentBillingTarget) => target.lookbackDays || 7)),
+      lookback: Math.max(1, ...targets.map((target: AgentDatabaseTarget) => target.lookbackDays || 7)),
       errors,
     },
     databases: databaseRows,

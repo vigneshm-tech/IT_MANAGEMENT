@@ -1,19 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { formatIndianInt, formatMegabytes, formatReportDate } from "../lib/billing/format";
+import { formatIndianInt, formatMegabytes, formatReportDate } from "../lib/databases/format";
 import {
-  billingKey,
-  billingTimestamp,
+  databaseKey,
+  billTimestamp,
   databaseMatches,
   groupStores,
-  parseBillingReport,
+  parseDatabaseReport,
   reportTotals,
   sortStores,
   storeMatches,
   storeState,
   storeStateLabel,
-} from "../lib/billing/report";
-import type { BillingStore } from "../lib/billing/types";
+} from "../lib/databases/report";
+import type { DatabaseStore } from "../lib/databases/types";
 
 /**
  * The billing snapshot, away from the browser.
@@ -71,7 +71,7 @@ const SAMPLE = {
 };
 
 test("a posted report is normalised into what the page draws", () => {
-  const parsed = parseBillingReport(SAMPLE);
+  const parsed = parseDatabaseReport(SAMPLE);
   assert.ok(parsed.ok);
   const report = parsed.report;
 
@@ -91,22 +91,22 @@ test("a posted report is normalised into what the page draws", () => {
 });
 
 test("a report that would erase the last good one is refused", () => {
-  const empty = parseBillingReport({ meta: {}, summary: [], stores: [] });
+  const empty = parseDatabaseReport({ meta: {}, summary: [], stores: [] });
   assert.equal(empty.ok, false);
   if (!empty.ok) assert.match(empty.error, /empty/i);
 
-  const missing = parseBillingReport({ meta: {} });
+  const missing = parseDatabaseReport({ meta: {} });
   assert.equal(missing.ok, false);
 
-  const noName = parseBillingReport({ summary: [{ host: "SQL-BLR-01" }] });
+  const noName = parseDatabaseReport({ summary: [{ host: "SQL-BLR-01" }] });
   assert.equal(noName.ok, false);
 
-  const notAnObject = parseBillingReport("nope");
+  const notAnObject = parseDatabaseReport("nope");
   assert.equal(notAnObject.ok, false);
 });
 
 test("stray fields and spellings do not sink a report", () => {
-  const parsed = parseBillingReport({
+  const parsed = parseDatabaseReport({
     databases: [
       {
         serverName: "SQL-BLR-03",
@@ -130,12 +130,12 @@ test("stray fields and spellings do not sink a report", () => {
 });
 
 test("timestamps are kept only in the shape the table prints", () => {
-  assert.equal(billingTimestamp("2026-11-29 00:06:44"), "2026-11-29 00:06:44");
-  assert.equal(billingTimestamp("2026-11-29T00:06:44.123Z"), "2026-11-29 00:06:44");
-  assert.equal(billingTimestamp("2026-11-29"), "2026-11-29 00:00:00");
-  assert.equal(billingTimestamp("29/11/2026 00:06:44"), "");
-  assert.equal(billingTimestamp(null), "");
-  assert.equal(billingTimestamp(20261129), "");
+  assert.equal(billTimestamp("2026-11-29 00:06:44"), "2026-11-29 00:06:44");
+  assert.equal(billTimestamp("2026-11-29T00:06:44.123Z"), "2026-11-29 00:06:44");
+  assert.equal(billTimestamp("2026-11-29"), "2026-11-29 00:00:00");
+  assert.equal(billTimestamp("29/11/2026 00:06:44"), "");
+  assert.equal(billTimestamp(null), "");
+  assert.equal(billTimestamp(20261129), "");
 });
 
 test("bill counts and file sizes read the Indian way", () => {
@@ -150,7 +150,7 @@ test("bill counts and file sizes read the Indian way", () => {
   assert.equal(formatReportDate(""), "—");
 });
 
-function store(overrides: Partial<BillingStore>): BillingStore {
+function store(overrides: Partial<DatabaseStore>): DatabaseStore {
   return {
     host: "SQL-BLR-01",
     db: "eShopaid_Ajfan",
@@ -185,8 +185,8 @@ test("stores group under their database and the total matches the rows", () => {
     store({ db: "eShopaid_Cochin", host: "SQL-BLR-02", name: "C" }),
   ]);
 
-  assert.equal(groups.get(billingKey("SQL-BLR-01", "eShopaid_Ajfan"))?.length, 2);
-  assert.equal(groups.get(billingKey("sql-blr-02", "eshopaid_cochin"))?.length, 1);
+  assert.equal(groups.get(databaseKey("SQL-BLR-01", "eShopaid_Ajfan"))?.length, 2);
+  assert.equal(groups.get(databaseKey("sql-blr-02", "eshopaid_cochin"))?.length, 1);
 
   const totals = reportTotals({
     ...parseOk(),
@@ -195,7 +195,7 @@ test("stores group under their database and the total matches the rows", () => {
 });
 
 function parseOk() {
-  const parsed = parseBillingReport(SAMPLE);
+  const parsed = parseDatabaseReport(SAMPLE);
   if (!parsed.ok) throw new Error("the sample should parse");
   return parsed.report;
 }

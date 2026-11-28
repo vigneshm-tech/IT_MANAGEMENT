@@ -1,4 +1,4 @@
-# Database billing report — the ingest contract
+# Database report — the ingest contract
 
 IIS → **Databases** is a monitoring page, not a register: every row is one
 database on one SQL Server, and opening it lists that database's stores with
@@ -9,17 +9,18 @@ The portal cannot reach a customer network, so the numbers are pushed to it. A
 scheduled PowerShell script on a SQL Server collects them and posts one
 snapshot; the page draws whatever arrived last.
 
-- Endpoint: `POST /api/v1/billing/report`
-- Scope: `billing:write` (IT manager and super admin — the same ceiling as the
+- Endpoint: `POST /api/v1/databases/report`
+- Scope: `database:write` (IT manager and super admin — the same ceiling as the
   IIS ingest, because a post replaces the whole picture)
-- Read back: `GET /api/v1/billing/report` with `iis:read`
+- Read back: `GET /api/v1/databases/report` with `iis:read`
 - Storage: `public.billing_reports`, one row — a post **replaces** the previous
-  snapshot, it does not merge with it
+  snapshot, it does not merge with it. (The table keeps its original name;
+  renaming it would rewrite a migration that shipped. Nothing outside
+  `lib/databases/repository.ts` touches it.)
 
 ## 1. Issue a key
 
-Users & Groups → API keys → **New key**, scope **“Post the database billing
-report”**. Copy the `tt_…` secret once; only its hash is stored. Keys are
+Users & Groups → API keys → **New key**, scope **“Post the database snapshot”**. Copy the `tt_…` secret once; only its hash is stored. Keys are
 revocable per machine, so one SQL Server can be cut off without touching the
 others.
 
@@ -115,8 +116,8 @@ in the collector, not a report.
 | `200` | `{ "data": { "receivedAt", "reportDate", "databases", "stores", "today", "yesterday", "lookback", "errors" }, "meta": { "replacedPrevious": true } }` | Stored. Log these numbers from the task. |
 | `400` | `{ "error": { "code": "invalid_payload", "message": … } }` | Nothing usable in the body — **the previous snapshot is untouched**. |
 | `401` | `{ "error": { "code": … } }` | Unknown, revoked or expired key. |
-| `403` | `{ "error": { "code": "insufficient_scope", … } }` | Key without `billing:write`. |
-| `503` | `{ "error": { "code": "billing_store_failed", … } }` | The write failed; the old snapshot is still there. Retrying is safe. |
+| `403` | `{ "error": { "code": "insufficient_scope", … } }` | Key without `database:write`. |
+| `503` | `{ "error": { "code": "database_store_failed", … } }` | The write failed; the old snapshot is still there. Retrying is safe. |
 
 An empty `summary` is refused on purpose: a run that read nothing must not
 replace a good snapshot with “no databases anywhere”.
@@ -157,7 +158,7 @@ $body = @{
 } | ConvertTo-Json -Depth 6 -Compress
 
 $response = Invoke-RestMethod `
-  -Uri "$($Portal.TrimEnd('/'))/api/v1/billing/report" `
+  -Uri "$($Portal.TrimEnd('/'))/api/v1/databases/report" `
   -Method Post `
   -Headers @{ Authorization = "Bearer $Key" } `
   -ContentType 'application/json; charset=utf-8' `

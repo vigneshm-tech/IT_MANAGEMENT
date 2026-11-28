@@ -5,12 +5,12 @@ import type { Logger } from "./log.js";
  * Everything this agent knows about the portal's HTTP surface.
  *
  * Two calls: check in (which answers with orders and, once configured, the
- * databases to read) and post the billing snapshot. Both are agent-initiated —
+ * databases to read) and post the snapshot. Both are agent-initiated —
  * a hosted portal cannot reach into a POS network — so "two-way" means the
  * answer to check-in, not a socket.
  */
 
-export type AgentBillingTarget = {
+export type AgentDatabaseTarget = {
   id: string;
   name: string;
   engine: "sqlserver" | "mysql";
@@ -29,11 +29,11 @@ export type AgentBillingTarget = {
   };
 };
 
-export type AgentBilling = {
+export type AgentDatabase = {
   enabled: boolean;
   intervalSeconds: number;
   lookbackDays: number;
-  targets: AgentBillingTarget[];
+  targets: AgentDatabaseTarget[];
 };
 
 export type CheckIn = {
@@ -47,7 +47,7 @@ export type CheckIn = {
   nextInSeconds: number;
   collect: string[];
   runRequested: boolean;
-  billing?: AgentBilling;
+  database?: AgentDatabase;
 };
 
 export class PortalError extends Error {
@@ -81,8 +81,8 @@ export class Portal {
   }
 
   /** Posts the whole snapshot. The portal replaces the previous one. */
-  async postBilling(payload: unknown): Promise<Record<string, unknown>> {
-    return (await this.request("POST", "/api/v1/agents/billing", payload)) as Record<string, unknown>;
+  async postDatabase(payload: unknown): Promise<Record<string, unknown>> {
+    return (await this.request("POST", "/api/v1/agents/database", payload)) as Record<string, unknown>;
   }
 
   private async request(method: string, path: string, body: unknown): Promise<unknown> {

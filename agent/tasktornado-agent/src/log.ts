@@ -5,7 +5,7 @@ import { dirname } from "node:path";
  * One log, two destinations: the console (which the service manager captures)
  * and a file an operator can open without a terminal.
  *
- * It rotates itself at 5 MB, keeping one previous file. A billing agent that
+ * It rotates itself at 5 MB, keeping one previous file. An agent that
  * fails every hour writes a line per run; unbounded growth on a POS server's
  * system drive is a support call nobody wants.
  */

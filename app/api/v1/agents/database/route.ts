@@ -1,14 +1,14 @@
 import { apiRoute, readJsonObject } from "@/lib/api/handler";
 import { fail, ok } from "@/lib/api/http";
-import { saveBillingReport } from "@/lib/billing/repository";
-import { parseBillingReport, reportTotals } from "@/lib/billing/report";
+import { saveDatabaseReport } from "@/lib/databases/repository";
+import { parseDatabaseReport, reportTotals } from "@/lib/databases/report";
 
 export const dynamic = "force-dynamic";
 
 /**
- * `POST /api/v1/agents/billing` — the agent posts what it read.
+ * `POST /api/v1/agents/database` — the agent posts what it read.
  *
- * The same body the `POST /api/v1/billing/report` endpoint takes, under the
+ * The same body the `POST /api/v1/databases/report` endpoint takes, under the
  * agent's own key instead of an `iis`-tier scope. A box that is trusted to
  * report inventory is trusted to report counts; what it must not need is a key
  * that can rewrite the IIS register.
@@ -21,11 +21,11 @@ export async function POST(request: Request) {
     const body = await readJsonObject(request);
     if (!body.ok) return body.response;
 
-    const parsed = parseBillingReport(body.body);
+    const parsed = parseDatabaseReport(body.body);
     if (!parsed.ok) return fail(400, "invalid_payload", parsed.error);
 
-    const saved = await saveBillingReport(parsed.report, caller.keyId);
-    if (!saved.ok) return fail(503, "billing_store_failed", saved.error);
+    const saved = await saveDatabaseReport(parsed.report, caller.keyId);
+    if (!saved.ok) return fail(503, "database_store_failed", saved.error);
 
     const totals = reportTotals(saved.report);
     return ok(

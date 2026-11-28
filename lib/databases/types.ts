@@ -1,5 +1,5 @@
 /**
- * What a database billing report is.
+ * What a database report is.
  *
  * The shapes here are the contract with the PowerShell script that posts it and
  * with the page that draws it. Both sides import these types, so a field cannot
@@ -7,7 +7,7 @@
  */
 
 /** One database on one host, as the script measured it. */
-export type BillingDatabase = {
+export type DatabaseSummary = {
   /** SQL Server (or instance) the database lives on, e.g. `SQL-BLR-01`. */
   host: string;
   /** Database name, e.g. `eShopaid_Ajfan`. */
@@ -29,7 +29,7 @@ export type BillingDatabase = {
 };
 
 /** One store inside a database. */
-export type BillingStore = {
+export type DatabaseStore = {
   host: string;
   db: string;
   /** The store code the POS uses, e.g. `322`. */
@@ -42,14 +42,14 @@ export type BillingStore = {
 };
 
 /** Something the script could not read. */
-export type BillingError = {
+export type DatabaseError = {
   /** `server` or `database` — how the name should be read. */
   scope: string;
   name: string;
   message: string;
 };
 
-export type BillingReport = {
+export type DatabaseReport = {
   /** The day the counts belong to, `YYYY-MM-DD`, or `""` if the script omitted it. */
   reportDate: string;
   /** When the script finished, exactly as it printed it. */
@@ -57,18 +57,18 @@ export type BillingReport = {
   servers: string[];
   /** Days a store may go without a bill before it reads as idle. */
   lookback: number;
-  errors: BillingError[];
-  databases: BillingDatabase[];
-  stores: BillingStore[];
+  errors: DatabaseError[];
+  databases: DatabaseSummary[];
+  stores: DatabaseStore[];
 };
 
 /** The four numbers in the strip under the title. */
-export type BillingTotals = {
+export type DatabaseTotals = {
   databases: number;
   stores: number;
   today: number;
   yesterday: number;
 };
 
-/** A store's billing health, as the row shows it. */
+/** A store's bill health, as the row shows it. */
 export type StoreState = "billing" | "stopped" | "idle";

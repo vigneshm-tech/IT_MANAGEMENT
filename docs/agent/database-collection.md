@@ -1,10 +1,10 @@
-# Billing collection: from `Run-DBBillingReport.ps1` to the agent
+# Database collection: from `Run-DBBillingReport.ps1` to the agent
 
 The PowerShell collector read the right things. It read them one server at a time,
 wrote an HTML file on that server, and depended on a scheduled task and a
 hand-edited settings block. The native agent keeps the readings and drops the
 rest: it runs as a service, reads every connection the portal gives it, and posts
-one JSON snapshot to `POST /api/v1/agents/billing`.
+one JSON snapshot to `POST /api/v1/agents/database`.
 
 This page is the port's specification — what the script did, what the agent does
 instead, and the exact queries. It is also the answer to "why did the numbers
@@ -39,9 +39,9 @@ no way to change any of it from the portal.
 | Servers per install | One | Every connection the portal sends, SQL Server and MySQL in the same run |
 | Settings | `-Name` args, env vars, defaults | `agent.json` (URL, key) on the box; connections and schedule in the portal |
 | Credentials | In the task definition or the script | Encrypted in the portal (`AES-256-GCM`, `AGENT_SECRET_KEY`), sent on check-in only |
-| Output | HTML file | `POST /api/v1/agents/billing` → the Databases page |
+| Output | HTML file | `POST /api/v1/agents/database` → the Databases page |
 | Errors | A section in the HTML | `meta.errors` on the report → banner on the page, and the log on the box |
-| Frequency | Whatever the task scheduler said | `billing_interval_seconds` on the agent row, changed in the portal |
+| Frequency | Whatever the task scheduler said | `database_interval_seconds` on the agent row, changed in the portal |
 
 The SQL is the same in substance. Four things changed on purpose:
 
@@ -130,7 +130,7 @@ estate reads the same way. The file folder is `@@datadir`.
 ## 5. Field mapping
 
 The body the agent posts is the one the ingest endpoint already accepts
-(`lib/billing/report.ts`), so nothing on the portal side had to change shape:
+(`lib/databases/report.ts`), so nothing on the portal side had to change shape:
 
 | Agent | API field | Page |
 | --- | --- | --- |
@@ -145,7 +145,7 @@ The body the agent posts is the one the ingest endpoint already accepts
 | `stores[].code` | `code` | store code |
 | `stores[].name` | `name` | store name |
 | `stores[].today`, `.yesterday`, `.last` | `today`, `yesterday`, `last` | per-store counts and chip |
-| `meta.reportDate` | `reportDate` | **Database and store billing** header date |
+| `meta.reportDate` | `reportDate` | **Databases** header date |
 | `meta.generated` | `generated` | "collected at" |
 | `meta.servers` | `servers` | strip |
 | `meta.lookback` | `lookback` | `Idle N days` |
@@ -156,7 +156,7 @@ Limits enforced by the endpoint, and therefore by the agent: 500 databases,
 
 ## 6. What is deliberately not ported
 
-- **The HTML report.** The page is the report. `GET /api/v1/billing/report` returns
+- **The HTML report.** The page is the report. `GET /api/v1/databases/report` returns
   the same snapshot as JSON for anything that needs it.
 - **`TransactionValidity = 0`.** The script applied it only where the column
   exists. The agent counts `TransID = 1`, which is the definition that does not

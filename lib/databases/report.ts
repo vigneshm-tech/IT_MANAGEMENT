@@ -1,5 +1,5 @@
 /**
- * The billing report: what arrives, what the page needs.
+ * The database report: what arrives, what the page needs.
  *
  * A PowerShell script on a SQL Server posts JSON that nobody has looked at
  * before it lands: another machine's idea of a hostname, a store code, a bill
@@ -13,11 +13,11 @@
  */
 
 import type {
-  BillingDatabase,
-  BillingError,
-  BillingReport,
-  BillingStore,
-  BillingTotals,
+  DatabaseSummary,
+  DatabaseError,
+  DatabaseReport,
+  DatabaseStore,
+  DatabaseTotals,
   StoreState,
 } from "./types";
 
@@ -39,7 +39,7 @@ const MAX_GENERATED = 60;
 type Raw = Record<string, unknown>;
 
 export type ParseResult =
-  | { ok: true; report: BillingReport }
+  | { ok: true; report: DatabaseReport }
   | { ok: false; error: string };
 
 function field(source: Raw, ...keys: string[]): unknown {
@@ -80,7 +80,7 @@ function megabytes(value: unknown): number | null {
  * rather than rendered as a broken date. A fixed format also makes the sort
  * order correct without parsing — `2026-11-28` sorts before `2026-11-29`.
  */
-export function billingTimestamp(value: unknown): string {
+export function billTimestamp(value: unknown): string {
   if (typeof value !== "string") return "";
   const trimmed = value.trim();
   const full = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})/.exec(trimmed);
@@ -111,9 +111,9 @@ function servers(value: unknown): string[] {
   return out;
 }
 
-function errors(value: unknown): BillingError[] {
+function errors(value: unknown): DatabaseError[] {
   if (!Array.isArray(value)) return [];
-  const out: BillingError[] = [];
+  const out: DatabaseError[] = [];
   for (const item of value) {
     if (typeof item === "string") {
       const message = item.trim().slice(0, 400);
@@ -142,7 +142,7 @@ function lookback(value: unknown): number {
   return days;
 }
 
-function databaseRow(raw: Raw): BillingDatabase | string {
+function databaseRow(raw: Raw): DatabaseSummary | string {
   const host = text(field(raw, "host", "hostname", "server", "serverName"), MAX_HOST);
   const db = text(field(raw, "db", "database", "databaseName", "name"), MAX_DB);
   if (!host) return "A database row is missing `host`.";
@@ -158,11 +158,11 @@ function databaseRow(raw: Raw): BillingDatabase | string {
     stores: count(field(raw, "stores", "storeCount", "store_count")),
     bills: count(field(raw, "bills", "today", "todayBills", "today_bills")),
     yesterday: count(field(raw, "yesterday", "yesterdayBills", "yesterday_bills")),
-    lastDate: billingTimestamp(field(raw, "lastDate", "latestBill", "lastBill", "last")),
+    lastDate: billTimestamp(field(raw, "lastDate", "latestBill", "lastBill", "last")),
   };
 }
 
-function storeRow(raw: Raw): BillingStore | null {
+function storeRow(raw: Raw): DatabaseStore | null {
   const host = text(field(raw, "host", "hostname", "server"), MAX_HOST);
   const db = text(field(raw, "db", "database", "databaseName"), MAX_DB);
   const name = text(field(raw, "name", "storeName", "store_name"), MAX_STORE_NAME);
@@ -175,7 +175,7 @@ function storeRow(raw: Raw): BillingStore | null {
     name,
     today: count(field(raw, "today", "todayBills", "today_bills", "bills")),
     yesterday: count(field(raw, "yesterday", "yesterdayBills", "yesterday_bills")),
-    last: billingTimestamp(field(raw, "last", "lastBill", "lastUpdated", "lastBillAt")),
+    last: billTimestamp(field(raw, "last", "lastBill", "lastUpdated", "lastBillAt")),
   };
 }
 
@@ -195,7 +195,7 @@ function keyOf(host: string, db: string): string {
  * would erase the last good snapshot and leave the page claiming there are no
  * databases anywhere.
  */
-export function parseBillingReport(body: unknown): ParseResult {
+export function parseDatabaseReport(body: unknown): ParseResult {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     return { ok: false, error: "Send a JSON object." };
   }
@@ -229,7 +229,7 @@ export function parseBillingReport(body: unknown): ParseResult {
     };
   }
 
-  const databases: BillingDatabase[] = [];
+  const databases: DatabaseSummary[] = [];
   for (let index = 0; index < rawDatabases.length; index += 1) {
     const raw = rawDatabases[index];
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
@@ -248,7 +248,7 @@ export function parseBillingReport(body: unknown): ParseResult {
   // A store belongs to a database in this same report. One whose database did
   // not arrive would be a row nobody could open, so it is left out.
   const known = new Set(databases.map((row) => keyOf(row.host, row.db)));
-  const stores: BillingStore[] = [];
+  const stores: DatabaseStore[] = [];
   for (const raw of rawStores) {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
     const parsed = storeRow(raw as Raw);
@@ -280,8 +280,8 @@ export function parseBillingReport(body: unknown): ParseResult {
 
 /** The four numbers under the title. Counts come from the database rows — the
     same rows the table draws — so the strip cannot disagree with the table. */
-export function reportTotals(report: BillingReport): BillingTotals {
-  return report.databases.reduce<BillingTotals>(
+export function reportTotals(report: DatabaseReport): DatabaseTotals {
+  return report.databases.reduce<DatabaseTotals>(
     (totals, row) => ({
       databases: totals.databases + 1,
       stores: totals.stores + row.stores,
@@ -293,7 +293,7 @@ export function reportTotals(report: BillingReport): BillingTotals {
 }
 
 /** The key a store and its database share, case-insensitively. */
-export function billingKey(host: string, db: string): string {
+export function databaseKey(host: string, db: string): string {
   return keyOf(host, db);
 }
 
@@ -302,7 +302,7 @@ export function billingKey(host: string, db: string): string {
  * everything without a bill at the bottom (newest yesterday count first, then
  * by name so the order never wobbles between two snapshots).
  */
-export function sortStores(stores: BillingStore[]): BillingStore[] {
+export function sortStores(stores: DatabaseStore[]): DatabaseStore[] {
   return stores.slice().sort((a, b) => {
     if (a.last !== b.last) {
       if (!a.last) return 1;
@@ -315,8 +315,8 @@ export function sortStores(stores: BillingStore[]): BillingStore[] {
 }
 
 /** Stores grouped under their database, each group already sorted. */
-export function groupStores(stores: BillingStore[]): Map<string, BillingStore[]> {
-  const groups = new Map<string, BillingStore[]>();
+export function groupStores(stores: DatabaseStore[]): Map<string, DatabaseStore[]> {
+  const groups = new Map<string, DatabaseStore[]>();
   for (const store of stores) {
     const key = keyOf(store.host, store.db);
     const group = groups.get(key);
@@ -331,7 +331,7 @@ export function groupStores(stores: BillingStore[]): Map<string, BillingStore[]>
  * One word per store — and a tone, never a tone alone: a dot without its label
  * is a colour-blind reader's blank.
  */
-export function storeState(store: BillingStore): StoreState {
+export function storeState(store: DatabaseStore): StoreState {
   if (store.today > 0) return "billing";
   if (store.last) return "stopped";
   return "idle";
@@ -344,7 +344,7 @@ export function storeStateLabel(state: StoreState, lookback: number): string {
 }
 
 /** Whether a store answers the search box (its name or its code). */
-export function storeMatches(store: BillingStore, term: string): boolean {
+export function storeMatches(store: DatabaseStore, term: string): boolean {
   const needle = term.trim().toLowerCase();
   if (!needle) return true;
   return (
@@ -353,7 +353,7 @@ export function storeMatches(store: BillingStore, term: string): boolean {
 }
 
 /** Whether a database row itself answers the search box (host or name). */
-export function databaseMatches(database: BillingDatabase, term: string): boolean {
+export function databaseMatches(database: DatabaseSummary, term: string): boolean {
   const needle = term.trim().toLowerCase();
   if (!needle) return true;
   return `${database.host} ${database.db}`.toLowerCase().includes(needle);

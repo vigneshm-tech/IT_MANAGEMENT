@@ -1,5 +1,5 @@
 import mysql, { type RowDataPacket } from "mysql2/promise";
-import type { AgentBillingTarget } from "../portal.js";
+import type { AgentDatabaseTarget } from "../portal.js";
 import {
   addDays,
   identifier,
@@ -75,7 +75,7 @@ async function tablesIn(connection: mysql.Connection, database: string): Promise
   return tables;
 }
 
-async function discover(connection: mysql.Connection, target: AgentBillingTarget, database: string): Promise<Shape | string> {
+async function discover(connection: mysql.Connection, target: AgentDatabaseTarget, database: string): Promise<Shape | string> {
   const tables = await tablesIn(connection, database);
   const byName = (name: string): string | null =>
     [...tables.keys()].find((table) => table.toLowerCase() === name.toLowerCase()) ?? null;
@@ -180,7 +180,7 @@ async function readStores(
     .filter((row) => row.code);
 }
 
-export async function collectMySql(target: AgentBillingTarget, context: CollectorContext): Promise<TargetRead> {
+export async function collectMySql(target: AgentDatabaseTarget, context: CollectorContext): Promise<TargetRead> {
   const read: TargetRead = { databases: [], stores: [], errors: [], skipped: [] };
   const lookback = Math.max(1, Math.min(90, target.lookbackDays || 7));
 

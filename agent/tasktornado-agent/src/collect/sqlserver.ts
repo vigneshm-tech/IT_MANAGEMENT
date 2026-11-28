@@ -1,5 +1,5 @@
 import sql from "mssql";
-import type { AgentBillingTarget } from "../portal.js";
+import type { AgentDatabaseTarget } from "../portal.js";
 import {
   addDays,
   identifier,
@@ -19,7 +19,7 @@ import {
  * `SELECT`; the login the portal stores should be a `db_datareader` anyway, but
  * the agent does not depend on that being true. `NOLOCK` is deliberate: the POS
  * is writing bills while we count them, and a shared lock on `SaleInformation`
- * during a busy evening is how a billing report becomes an outage.
+ * during a busy evening is how a report becomes an outage.
  *
  * The query is the same shape for every database in the estate, because the
  * schema is the same shape: a `SaleInformation` table with `billdate`,
@@ -57,7 +57,7 @@ function asStamp(value: unknown): string {
 }
 
 async function withPool<T>(
-  target: AgentBillingTarget,
+  target: AgentDatabaseTarget,
   database: string,
   run: (pool: sql.ConnectionPool) => Promise<T>,
 ): Promise<T> {
@@ -87,7 +87,7 @@ async function withPool<T>(
 }
 
 /** Every user database this login can actually open. */
-async function listDatabases(target: AgentBillingTarget, pool: sql.ConnectionPool): Promise<string[]> {
+async function listDatabases(target: AgentDatabaseTarget, pool: sql.ConnectionPool): Promise<string[]> {
   const result = await pool.request().query<{ name: string }>(
     `SELECT name FROM sys.databases
       WHERE database_id > 4 AND state_desc = 'ONLINE' AND HAS_DBACCESS(name) = 1
@@ -152,7 +152,7 @@ type TableShape = {
  * not its name, and a database with neither the sale table nor the store table
  * is skipped with a reason the portal shows — rather than failing the run.
  */
-async function discover(pool: sql.ConnectionPool, target: AgentBillingTarget): Promise<TableShape | string> {
+async function discover(pool: sql.ConnectionPool, target: AgentDatabaseTarget): Promise<TableShape | string> {
   const result = await pool.request().query<{ TABLE_NAME: string; COLUMN_NAME: string }>(
     `SELECT TABLE_NAME, COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS`,
   );
@@ -288,7 +288,7 @@ async function readStores(
 }
 
 export async function collectSqlServer(
-  target: AgentBillingTarget,
+  target: AgentDatabaseTarget,
   context: CollectorContext,
 ): Promise<TargetRead> {
   const read: TargetRead = { databases: [], stores: [], errors: [], skipped: [] };

@@ -96,8 +96,8 @@ function page(token: string, portalUrl: string): string {
   </section>
 
   <section>
-    <h2>Billing collection</h2>
-    <p class="note">The databases and the schedule are configured in the portal (Servers → Agents → Database billing) and arrive on check-in. This agent only reads them.</p>
+    <h2>Database collection</h2>
+    <p class="note">The databases and the schedule are configured in the portal and arrive on check-in. This agent only reads them.</p>
     <div class="grid" id="stats"></div>
     <div class="actions" style="margin-top:14px">
       <button class="primary" id="collect">Collect and post now</button>
@@ -151,14 +151,14 @@ function render(state) {
   $("keystate").textContent = state.config.apiKey ? "key " + state.config.apiKey : "no key";
   $("keystate").className = "pill " + (state.config.apiKey ? "ok" : "bad");
 
-  const billing = state.billing;
+  const database = state.database;
   const run = state.lastRun;
   const check = state.lastCheckIn;
   $("stats").innerHTML = [
     stat("Last check-in", check ? (check.ok ? "ok" : "failed") : "never", check ? stamp(check.at) + " — " + check.message : "waiting for the first poll"),
     stat("Next check-in", stamp(state.nextCheckInAt), state.portalError ? "last error: " + state.portalError : ""),
-    stat("Connections", billing ? String(billing.targets.length) : "0", billing && billing.targets.length ? "from the portal" : "add one in the portal"),
-    stat("Schedule", billing ? "every " + Math.round(billing.intervalSeconds / 60) + " min" : "—", run ? "last run " + stamp(run.at) : "not run yet"),
+    stat("Connections", database ? String(database.targets.length) : "0", database && database.targets.length ? "from the portal" : "add one in the portal"),
+    stat("Schedule", database ? "every " + Math.round(database.intervalSeconds / 60) + " min" : "—", run ? "last run " + stamp(run.at) : "not run yet"),
   ].join("");
 
   $("runstate").textContent = state.running ? "collecting…" : run ? (run.ok ? "last run ok" : "last run failed") : "idle";
@@ -166,7 +166,7 @@ function render(state) {
   $("runmsg").textContent = run ? run.message : "";
   $("runmsg").className = "msg " + (run ? (run.ok ? "ok" : "bad") : "");
 
-  const targets = billing && billing.targets ? billing.targets : [];
+  const targets = database && database.targets ? database.targets : [];
   $("targets").innerHTML = targets.length
     ? '<table><thead><tr><th>Connection</th><th>Engine</th><th>Server</th><th>Login</th><th>Databases</th></tr></thead><tbody>' +
       targets.map((t) => '<tr><td>' + t.name + '</td><td>' + (t.engine === "mysql" ? "MySQL" : "SQL Server") +
@@ -285,10 +285,10 @@ export async function startUi(
         state: {
           ...state,
           config: { ...state.config, apiKey: state.config.apiKey ? maskKey(state.config.apiKey) : "" },
-          billing: state.billing
+          database: state.database
             ? {
-                ...state.billing,
-                targets: state.billing.targets.map(({ password, ...rest }) => {
+                ...state.database,
+                targets: state.database.targets.map(({ password, ...rest }) => {
                   void password;
                   return rest;
                 }),
@@ -335,7 +335,7 @@ export async function startUi(
       }
       json(response, 200, {
         message: "Checked in.",
-        connections: answer.billing?.targets.length ?? 0,
+        connections: answer.database?.targets.length ?? 0,
         nextInSeconds: answer.nextInSeconds,
       });
       return;

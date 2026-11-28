@@ -9,7 +9,7 @@ import {
 } from "./database-target-types";
 
 /**
- * The database connections an agent collects billing from.
+ * The database connections an agent collects its snapshot from.
  *
  * A POS estate is not one database: one server holds `eShopaid_Ajfan`, another
  * holds `eShopaid_Cochin`, and a MySQL box sits beside them. Each is a named
@@ -280,7 +280,7 @@ export async function setDatabaseTargetEnabled(id: string, enabled: boolean): Pr
 /*  What the agent is told on check-in                                        */
 /* -------------------------------------------------------------------------- */
 
-export type AgentBillingTarget = {
+export type AgentDatabaseTarget = {
   id: string;
   name: string;
   engine: TargetEngine;
@@ -299,21 +299,21 @@ export type AgentBillingTarget = {
   };
 };
 
-export type AgentBillingSettings = {
+export type AgentDatabaseSettings = {
   enabled: boolean;
   intervalSeconds: number;
   lookbackDays: number;
-  targets: AgentBillingTarget[];
+  targets: AgentDatabaseTarget[];
 };
 
-export const BILLING_MIN_INTERVAL = 300;
-export const BILLING_MAX_INTERVAL = 86_400;
-export const BILLING_DEFAULT_INTERVAL = 3600;
+export const DATABASE_MIN_INTERVAL = 300;
+export const DATABASE_MAX_INTERVAL = 86_400;
+export const DATABASE_DEFAULT_INTERVAL = 3600;
 
-export function clampBillingInterval(value: unknown): number {
+export function clampDatabaseInterval(value: unknown): number {
   const number = typeof value === "number" ? value : Number(String(value ?? "").trim());
-  if (!Number.isFinite(number)) return BILLING_DEFAULT_INTERVAL;
-  return Math.max(BILLING_MIN_INTERVAL, Math.min(BILLING_MAX_INTERVAL, Math.round(number)));
+  if (!Number.isFinite(number)) return DATABASE_DEFAULT_INTERVAL;
+  return Math.max(DATABASE_MIN_INTERVAL, Math.min(DATABASE_MAX_INTERVAL, Math.round(number)));
 }
 
 /**
@@ -324,15 +324,15 @@ export function clampBillingInterval(value: unknown): number {
  * left out rather than sent with an empty password — the agent would spend its
  * run failing to log in and the portal would have nothing to show for it.
  */
-export async function billingSettingsForAgent(
+export async function databaseSettingsForAgent(
   agentId: string,
   intervalSeconds: number,
-): Promise<AgentBillingSettings> {
+): Promise<AgentDatabaseSettings> {
   const targets = await listDatabaseTargets(agentId);
   const enabled = targets.filter((target) => target.enabled);
   const secrets = await passwordsFor(agentId);
 
-  const rows: AgentBillingTarget[] = [];
+  const rows: AgentDatabaseTarget[] = [];
   for (const target of enabled) {
     const password = secrets.get(target.id);
     if (password === undefined) continue;
@@ -358,7 +358,7 @@ export async function billingSettingsForAgent(
 
   return {
     enabled: rows.length > 0,
-    intervalSeconds: clampBillingInterval(intervalSeconds),
+    intervalSeconds: clampDatabaseInterval(intervalSeconds),
     lookbackDays: rows[0]?.lookbackDays ?? 7,
     targets: rows,
   };

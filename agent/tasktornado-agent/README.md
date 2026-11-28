@@ -1,6 +1,6 @@
 # TaskTornado agent
 
-The service that runs on a POS server: it reads the billing snapshot from SQL
+The service that runs on a POS server: it reads the database snapshot from SQL
 Server and MySQL, posts it to the portal, and reports the box's own inventory.
 No PowerShell, no scheduled task, no HTML file on the server.
 
@@ -91,14 +91,14 @@ restart-on-failure and log rotation.
 2. **Collect**, one connection at a time: list databases, read sizes from
    `sys.master_files` (SQL Server) or `INFORMATION_SCHEMA.TABLES` (MySQL),
    discover the sale and store tables, then a single count per database.
-3. **Post** (`POST /api/v1/agents/billing`) — the whole estate in one body, so the
+3. **Post** (`POST /api/v1/agents/database`) — the whole estate in one body, so the
    page is a photograph of one moment rather than a half-updated table.
 4. **Sleep** until the next interval.
 
 A connection that fails is an error on the report; a run that reads no database
 posts nothing, so the last good snapshot survives.
 
-The query port is documented in [`docs/agent/billing-collection.md`](../../docs/agent/billing-collection.md).
+The query port is documented in [`docs/agent/database-collection.md`](../../docs/agent/database-collection.md).
 
 ## Build
 

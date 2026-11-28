@@ -14,8 +14,8 @@
 
 import { isSupabaseConfigured } from "../config";
 import { createSupabaseServerClient } from "../supabase/server";
-import { parseBillingReport, reportTotals } from "./report";
-import type { BillingReport } from "./types";
+import { parseDatabaseReport, reportTotals } from "./report";
+import type { DatabaseReport } from "./types";
 
 type BillingRow = {
   report_date: string | null;
@@ -29,8 +29,8 @@ type BillingRow = {
 
 const COLUMNS = "report_date, generated_at, servers, lookback, errors, databases, stores";
 
-function reportFromRow(row: BillingRow): BillingReport | null {
-  const parsed = parseBillingReport({
+function reportFromRow(row: BillingRow): DatabaseReport | null {
+  const parsed = parseDatabaseReport({
     meta: {
       reportDate: row.report_date ?? "",
       generated: row.generated_at ?? "",
@@ -45,7 +45,7 @@ function reportFromRow(row: BillingRow): BillingReport | null {
 }
 
 /** The newest snapshot, or `null` when nothing has ever been posted. */
-export async function latestBillingReport(): Promise<BillingReport | null> {
+export async function latestDatabaseReport(): Promise<DatabaseReport | null> {
   // Demo mode has no snapshot: the page says so rather than inventing one.
   if (!isSupabaseConfigured) return null;
 
@@ -62,7 +62,7 @@ export async function latestBillingReport(): Promise<BillingReport | null> {
 }
 
 export type SaveResult =
-  | { ok: true; report: BillingReport; receivedAt: string }
+  | { ok: true; report: DatabaseReport; receivedAt: string }
   | { ok: false; error: string };
 
 /**
@@ -72,8 +72,8 @@ export type SaveResult =
  * lands: if the insert fails the previous snapshot is still there, which is
  * exactly what support needs when a scheduled run breaks.
  */
-export async function saveBillingReport(
-  report: BillingReport,
+export async function saveDatabaseReport(
+  report: DatabaseReport,
   apiKeyId: string | null,
 ): Promise<SaveResult> {
   const receivedAt = new Date().toISOString();

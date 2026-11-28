@@ -2,7 +2,7 @@
   "name": "tasktornado-agent",
   "version": "2.0.0",
   "private": true,
-  "description": "TaskTornado server agent \u2014 collects the billing snapshot and reports it to the portal.",
+  "description": "TaskTornado server agent \u2014 collects the database snapshot and reports it to the portal.",
   "type": "module",
   "bin": {
     "tasktornado-agent": "dist/main.js"

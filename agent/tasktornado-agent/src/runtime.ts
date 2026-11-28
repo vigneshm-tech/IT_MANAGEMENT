@@ -1,5 +1,5 @@
 import { cpus, freemem, hostname, totalmem } from "node:os";
-import { AGENT_VERSION, Portal, PortalError, type AgentBilling, type CheckIn } from "./portal.js";
+import { AGENT_VERSION, Portal, PortalError, type AgentDatabase, type CheckIn } from "./portal.js";
 import { collectAll } from "./collect/index.js";
 import type { SnapshotTotals, Snapshot } from "./collect/types.js";
 import { saveConfig, type AgentConfig } from "./config.js";
@@ -31,7 +31,7 @@ export type RuntimeState = {
   version: string;
   config: AgentConfig;
   agentId: string | null;
-  billing: AgentBilling | null;
+  database: AgentDatabase | null;
   lastCheckIn: RunResult | null;
   lastRun: RunResult | null;
   nextCheckInAt: string | null;
@@ -58,7 +58,7 @@ export class Runtime {
       version: AGENT_VERSION,
       config,
       agentId: null,
-      billing: null,
+      database: null,
       lastCheckIn: null,
       lastRun: null,
       nextCheckInAt: null,
@@ -86,7 +86,7 @@ export class Runtime {
     this.stopping = false;
     this.log.info(`agent starting — ${this.config.apiUrl}`);
     void this.checkIn();
-    this.scheduleBilling(3_000);
+    this.scheduleCollection(3_000);
   }
 
   stop(): void {
@@ -105,15 +105,15 @@ export class Runtime {
     this.checkInTimer = setTimeout(() => void this.checkIn(), delay);
   }
 
-  private scheduleBilling(seconds: number): void {
+  private scheduleCollection(seconds: number): void {
     if (this.stopping) return;
     if (this.timer) clearTimeout(this.timer);
     const delay = Math.max(60, seconds) * 1000;
     this.state.nextRunAt = new Date(Date.now() + delay).toISOString();
     this.timer = setTimeout(() => {
       void this.collectAndPost().finally(() => {
-        const next = this.state.billing?.intervalSeconds ?? 900;
-        this.scheduleBilling(next);
+        const next = this.state.database?.intervalSeconds ?? 900;
+        this.scheduleCollection(next);
       });
     }, delay);
   }
@@ -132,16 +132,16 @@ export class Runtime {
           : "switched off in the portal",
       };
 
-      const before = this.state.billing?.targets.length ?? 0;
-      const billing = answer.billing ?? null;
-      this.state.billing = billing;
-      if (billing && billing.targets.length !== before) {
-        this.log.info(`portal sent ${billing.targets.length} database connection(s)`);
+      const before = this.state.database?.targets.length ?? 0;
+      const database = answer.database ?? null;
+      this.state.database = database;
+      if (database && database.targets.length !== before) {
+        this.log.info(`portal sent ${database.targets.length} database connection(s)`);
       }
 
       // A portal that asks for a run gets one promptly; otherwise keep the
-      // cadence it set. Billing has its own interval, so the two never fight.
-      if (answer.runRequested && billing?.enabled) {
+      // cadence it set. Collection has its own interval, so the two never fight.
+      if (answer.runRequested && database?.enabled) {
         this.log.info("portal asked for a collection now");
         void this.collectAndPost();
       }
@@ -168,8 +168,8 @@ export class Runtime {
     if (this.collecting) {
       return { at: new Date().toISOString(), ok: false, message: "a collection is already running" };
     }
-    const billing = this.state.billing;
-    if (!billing || !billing.enabled || billing.targets.length === 0) {
+    const database = this.state.database;
+    if (!database || !database.enabled || database.targets.length === 0) {
       const result: RunResult = {
         at: new Date().toISOString(),
         ok: false,
@@ -183,7 +183,7 @@ export class Runtime {
     this.state.running = true;
     const started = Date.now();
     try {
-      const { snapshot, read } = await collectAll(billing, this.log);
+      const { snapshot, read } = await collectAll(database, this.log);
       if (!read) {
         const result: RunResult = {
           at: new Date().toISOString(),
@@ -222,18 +222,18 @@ export class Runtime {
 
   private async post(snapshot: Snapshot): Promise<number | null> {
     try {
-      const answer = (await this.portal.postBilling(snapshot.report)) as {
+      const answer = (await this.portal.postDatabase(snapshot.report)) as {
         databases?: number;
       };
-      this.log.info("billing snapshot posted", { databases: answer?.databases ?? null });
+      this.log.info("database snapshot posted", { databases: answer?.databases ?? null });
       return typeof answer?.databases === "number" ? answer.databases : null;
     } catch (cause) {
       // The collection took minutes; losing it because the uplink blipped would
       // mean waiting a whole interval for numbers we already have.
       this.log.warn("post failed, retrying once in 30s", cause);
       await new Promise((resolve) => setTimeout(resolve, 30_000));
-      const answer = (await this.portal.postBilling(snapshot.report)) as { databases?: number };
-      this.log.info("billing snapshot posted on retry", { databases: answer?.databases ?? null });
+      const answer = (await this.portal.postDatabase(snapshot.report)) as { databases?: number };
+      this.log.info("database snapshot posted on retry", { databases: answer?.databases ?? null });
       return typeof answer?.databases === "number" ? answer.databases : null;
     }
   }
@@ -255,7 +255,7 @@ export class Runtime {
         memoryGb: Math.round((total / 1024 ** 3) * 10) / 10,
         freeMemoryGb: Math.round((freemem() / 1024 ** 3) * 10) / 10,
         collector: "tasktornado-agent",
-        billingTargets: this.state.billing?.targets.length ?? 0,
+        databaseTargets: this.state.database?.targets.length ?? 0,
       },
       payload: {},
     };

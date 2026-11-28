@@ -51,7 +51,7 @@ function winswXml(binaryPath: string): string {
   return `<service>
   <id>TaskTornadoAgent</id>
   <name>TaskTornado Server Agent</name>
-  <description>Collects the POS billing snapshot and reports it to the TaskTornado portal.</description>
+  <description>Collects the POS database snapshot and reports it to the TaskTornado portal.</description>
   <executable>${binaryPath}</executable>
   <arguments>run</arguments>
   <workingdirectory>${stateDir()}</workingdirectory>
