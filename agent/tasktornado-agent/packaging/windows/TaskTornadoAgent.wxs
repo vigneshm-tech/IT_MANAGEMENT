@@ -22,7 +22,9 @@
   The agent is renamed on install to TaskTornadoAgent.exe because WinSW's XML
   names the process it starts; the release asset keeps its own name.
 
-  Built in CI: the wix global tool, pinned to v5, then `wix build -arch x64`.
+  Built in CI: the wix global tool, pinned to v5, then `wix build -arch x64`,
+  run from agent/tasktornado-agent, which is what the Source paths are relative
+  to. WiX resolves them against the working directory, not against this file.
   Not built on a Linux box: WiX is Windows-only.
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
@@ -55,15 +57,15 @@
   <Fragment>
     <ComponentGroup Id="AgentFiles" Directory="INSTALLFOLDER">
       <Component Id="AgentBinary" Guid="0ACE3A75-A9A0-4A56-8DAA-E2C6468D83E2">
-        <File Id="AgentExe" Name="TaskTornadoAgent.exe" Source="..\dist\tasktornado-agent.exe" KeyPath="yes" />
+        <File Id="AgentExe" Name="TaskTornadoAgent.exe" Source="dist\tasktornado-agent.exe" KeyPath="yes" />
       </Component>
       <!-- WinSW reads its settings from the XML named after the executable. -->
       <Component Id="WrapperConfig" Guid="0F7C0C61-2E48-4C8E-9A61-4D2B6D9E0C11">
-        <File Id="WrapperXml" Source="TaskTornadoAgentSvc.xml" />
+        <File Id="WrapperXml" Source="packaging\windows\TaskTornadoAgentSvc.xml" />
         <RegistryValue Root="HKLM" Key="Software\TaskTornado\Agent" Name="ServiceConfig" Type="integer" Value="1" KeyPath="yes" />
       </Component>
       <Component Id="SettingsUrl" Guid="8AE8FEA8-B0E8-4604-BE39-F2395785BE68">
-        <File Id="SettingsUrlFile" Name="TaskTornadoAgent.url" Source="TaskTornadoAgent.url" KeyPath="yes" />
+        <File Id="SettingsUrlFile" Name="TaskTornadoAgent.url" Source="packaging\windows\TaskTornadoAgent.url" KeyPath="yes" />
       </Component>
     </ComponentGroup>
   </Fragment>
@@ -72,7 +74,7 @@
     <ComponentGroup Id="AgentService" Directory="INSTALLFOLDER">
       <!-- The wrapper is the service: it starts TaskTornadoAgent.exe and restarts it. -->
       <Component Id="ServiceRegistration" Guid="74738942-4AE7-4C25-8402-273D23065D73">
-        <File Id="ServiceHost" Source="..\vendor\TaskTornadoAgentSvc.exe" KeyPath="yes" />
+        <File Id="ServiceHost" Source="vendor\TaskTornadoAgentSvc.exe" KeyPath="yes" />
         <ServiceInstall
           Id="AgentServiceInstall"
           Name="TaskTornadoAgent"
