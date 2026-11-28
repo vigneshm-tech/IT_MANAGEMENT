@@ -27,4 +27,6 @@ export const API_ENDPOINTS: ApiEndpoint[] = [
   { method: "GET", path: "/api/v1/servers", scope: "servers:read", summary: "Endpoints from the Action1 inventory" },
   { method: "GET", path: "/api/v1/iis/applications", scope: "iis:read", summary: "IIS applications on one server (?server=) — IT manager and super admin only" },
   { method: "POST", path: "/api/v1/iis/applications", scope: "iis:write", summary: "Ingest applications from the PowerShell collector — IT manager and super admin only" },
+  { method: "GET", path: "/api/v1/billing/report", scope: "iis:read", summary: "The current database and store billing snapshot" },
+  { method: "POST", path: "/api/v1/billing/report", scope: "billing:write", summary: "Replace the billing snapshot from the PowerShell report script" },
 ];
