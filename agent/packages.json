@@ -1,0 +1,7 @@
+{
+  "_comment": "Written by .github/workflows/agent-packages.yml when an agent-v* tag publishes a release. Empty until then: the dialog offers the installer script, which is the only artefact the deployment can serve itself.",
+  "version": null,
+  "release": null,
+  "base": null,
+  "files": []
+}

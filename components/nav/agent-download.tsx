@@ -11,6 +11,7 @@ import {
   type AgentArch,
   type AgentPlatform,
 } from "@/lib/agents/targets";
+import { AGENT_RELEASE, nativePackages } from "@/lib/agents/packages";
 
 /**
  * "Download agent", next to the bell.
@@ -53,6 +54,7 @@ export function AgentDownloadButton() {
   );
 
   const command = origin ? agentInstallCommand(target, origin) : "";
+  const packages = useMemo(() => nativePackages(platform, arch), [platform, arch]);
 
   async function copy() {
     if (!command) return;
@@ -142,10 +144,48 @@ export function AgentDownloadButton() {
 
             <p className="mt-2 text-[11px] text-muted">{target.note}</p>
 
+            {packages.length > 0 ? (
+              <div className="mt-3">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-muted">
+                  Native installer · v{AGENT_RELEASE?.version}
+                </p>
+                <div className="mt-1 space-y-1">
+                  {packages.map((pkg) => (
+                    <a
+                      key={pkg.kind}
+                      href={pkg.url}
+                      className="flex items-center gap-2 rounded border border-line bg-surface px-2 py-1.5 text-[11.5px] text-navy transition hover:bg-[#f5f7fb]"
+                    >
+                      <Download className="h-3.5 w-3.5 shrink-0 text-navy-soft" aria-hidden />
+                      <span className="font-medium">{pkg.file}</span>
+                      <span className="ml-auto truncate pl-2 text-[10.5px] text-muted">{pkg.note}</span>
+                    </a>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <p className="mt-3 rounded border border-dashed border-line bg-[#f7f9fc] p-2 text-[10.5px] leading-relaxed text-muted">
+                There is no MSI, exe, .deb or .rpm for this build: the packages are cut by the
+                agent release pipeline and attached to a GitHub release, and none has been
+                published yet. The script below is the installer.
+              </p>
+            )}
+
+            {packages.length > 0 && (
+              <p className="mt-2 text-[10px] font-semibold uppercase tracking-[0.08em] text-muted">
+                Or install from the script
+              </p>
+            )}
+
             <a
               href={agentDownloadPath(platform, arch)}
               download={target.file}
-              className="mt-3 flex h-9 w-full items-center justify-center gap-2 rounded-md bg-gold text-[12.5px] font-semibold text-navy transition hover:brightness-[0.97]"
+              className={clsx(
+                "mt-3 flex h-9 w-full items-center justify-center gap-2 rounded-md text-[12.5px] font-semibold transition",
+                packages.length > 0
+                  ? "border border-line bg-surface text-navy hover:bg-[#f5f7fb]"
+                  : "bg-gold text-navy hover:brightness-[0.97]",
+              )}
             >
               <Download className="h-4 w-4" aria-hidden />
               Download {target.file}
