@@ -20,9 +20,9 @@ if (!version) {
 const repo = process.env.GITHUB_REPOSITORY ?? "vigneshm-tech/IT_MANAGEMENT";
 const tag = `agent-v${version}`;
 
-// What `packaging/` builds on an x64 runner. Both Linux runners and the Windows
-// runner are x64, so there is no arm64 package to advertise — an ARM server
-// installs from the script, which is architecture-agnostic.
+// What `packaging/` builds. Linux arm64 comes off a native arm64 runner; the
+// Windows arm64 executable is the same blob injected into Node's win-arm64
+// binary, which is why the two Windows packages differ only by name.
 const files = [
   {
     os: "windows",
@@ -39,6 +39,20 @@ const files = [
     note: "Portable, no install",
   },
   {
+    os: "windows",
+    arch: "arm64",
+    kind: "msi",
+    file: "TaskTornadoAgent-arm64.msi",
+    note: "Windows 11 on ARM, service installer",
+  },
+  {
+    os: "windows",
+    arch: "arm64",
+    kind: "exe",
+    file: "tasktornado-agent-arm64.exe",
+    note: "Windows on ARM, portable",
+  },
+  {
     os: "linux",
     arch: "amd64",
     kind: "deb",
@@ -49,9 +63,23 @@ const files = [
     os: "linux",
     arch: "amd64",
     kind: "rpm",
+    // nfpm appends its own release number: -2.0.0-1.x86_64.rpm
     file: `tasktornado-agent-${version}-1.x86_64.rpm`,
-    // nfpm appends its own release number: -2.0.0-1.x86_64.rpm,
     note: "RHEL / Rocky / Alma · systemd",
+  },
+  {
+    os: "linux",
+    arch: "arm64",
+    kind: "deb",
+    file: `tasktornado-agent_${version}_arm64.deb`,
+    note: "Debian / Ubuntu on ARM · systemd",
+  },
+  {
+    os: "linux",
+    arch: "arm64",
+    kind: "rpm",
+    file: `tasktornado-agent-${version}-1.aarch64.rpm`,
+    note: "RHEL / Rocky on ARM · systemd",
   },
 ];
 

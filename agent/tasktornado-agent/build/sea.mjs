@@ -13,14 +13,26 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
-const target = join(root, "dist", process.platform === "win32" ? "tasktornado-agent.exe" : "tasktornado-agent");
+
+/**
+ * Where the blob is injected.
+ *
+ * `SEA_NODE` lets the build point at another architecture's `node` binary, so
+ * an x64 runner can produce the arm64 artifact: the blob carries no snapshot
+ * (`useSnapshot: false` in sea-config.json), which is what makes it portable
+ * between processor types of the same Node version. `SEA_OUT` names the result.
+ */
+const nodeBinary = process.env.SEA_NODE ?? process.execPath;
+const target =
+  process.env.SEA_OUT ??
+  join(root, "dist", process.platform === "win32" ? "tasktornado-agent.exe" : "tasktornado-agent");
 
 execFileSync(process.execPath, ["--experimental-sea-config", join(root, "build", "sea-config.json")], {
   cwd: root,
   stdio: "inherit",
 });
 
-copyFileSync(process.execPath, target);
+copyFileSync(nodeBinary, target);
 
 /**
  * postject is run through `node` rather than its `.bin` shim: on Windows that

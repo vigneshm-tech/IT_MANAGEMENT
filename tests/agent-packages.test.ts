@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { AgentArch, AgentPlatform } from "../lib/agents/targets";
 import { AGENT_RELEASE, agentReleasePage, nativePackages } from "../lib/agents/packages";
 
 /**
@@ -21,16 +22,23 @@ test("no release yet means no native package", () => {
 test("a published release resolves to real asset URLs", () => {
   if (!AGENT_RELEASE) return;
 
-  const packages = nativePackages("windows", "amd64");
-  assert.ok(packages.length > 0, "windows x64 has at least one installer");
-  for (const pkg of packages) {
-    assert.equal(pkg.os, "windows");
-    assert.equal(pkg.arch, "amd64");
-    assert.ok(pkg.url.startsWith(AGENT_RELEASE.base + "/"), pkg.url);
-    assert.ok(pkg.url.endsWith(encodeURIComponent(pkg.file)), pkg.url);
+  const expected: Array<[AgentPlatform, AgentArch]> = [
+    ["windows", "amd64"],
+    ["windows", "arm64"],
+    ["linux", "amd64"],
+    ["linux", "arm64"],
+  ];
+
+  for (const [os, arch] of expected) {
+    const packages = nativePackages(os, arch);
+    assert.ok(packages.length > 0, `${os} ${arch} has at least one installer`);
+    for (const pkg of packages) {
+      assert.equal(pkg.os, os);
+      assert.equal(pkg.arch, arch);
+      assert.ok(pkg.url.startsWith(AGENT_RELEASE.base + "/"), pkg.url);
+      assert.ok(pkg.url.endsWith(encodeURIComponent(pkg.file)), pkg.url);
+    }
   }
 
-  // Nothing is invented for an architecture no runner builds for.
-  assert.deepEqual(nativePackages("linux", "arm64"), []);
   assert.match(agentReleasePage() ?? "", /\/releases\/tag\/agent-v/);
 });

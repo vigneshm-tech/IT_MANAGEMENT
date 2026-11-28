@@ -4,8 +4,10 @@ The service that runs on a POS server: it reads the database snapshot from SQL
 Server and MySQL, posts it to the portal, and reports the box's own inventory.
 No PowerShell, no scheduled task, no HTML file on the server.
 
-- **Windows** — `TaskTornadoAgent.msi` (or the portable `tasktornado-agent.exe`)
-- **Linux** — `tasktornado-agent_x.y.z_amd64.deb`, `tasktornado-agent-x.y.z.x86_64.rpm`
+- **Windows x64** — `TaskTornadoAgent.msi` (or the portable `tasktornado-agent.exe`)
+- **Windows on ARM** — `TaskTornadoAgent-arm64.msi`, `tasktornado-agent-arm64.exe`
+- **Linux x64** — `tasktornado-agent_x.y.z_amd64.deb`, `tasktornado-agent-x.y.z.x86_64.rpm`
+- **Linux arm64** — `tasktornado-agent_x.y.z_arm64.deb`, `tasktornado-agent-x.y.z.aarch64.rpm`
 - **Inside** — a single Node executable with both database drivers bundled; the
   box needs no Node, no .NET and no PowerShell.
 
@@ -60,7 +62,8 @@ and one database before the service is registered.
 **Linux**
 
 ```bash
-sudo dpkg -i tasktornado-agent_2.0.0_amd64.deb      # or: sudo rpm -i tasktornado-agent-2.0.0.x86_64.rpm
+sudo dpkg -i tasktornado-agent_2.0.0_amd64.deb      # arm64: the _arm64.deb
+sudo rpm -i tasktornado-agent-2.0.0-1.x86_64.rpm     # arm64: the .aarch64.rpm
 sudo tasktornado-agent ui                            # enter URL + key (Ctrl-C afterwards)
 sudo systemctl restart tasktornado-agent
 systemctl status tasktornado-agent
@@ -113,9 +116,15 @@ npm run deb        # dist/tasktornado-agent_<version>_amd64.deb (dpkg-deb)
 
 The RPM comes from nfpm (`packaging/nfpm.yaml`), the MSI from WiX
 (`packaging/windows/TaskTornadoAgent.wxs`). Both run in
-`.github/workflows/agent-packages.yml` on a tag `agent-v2.0.0`, which attaches the
-four artefacts to the GitHub release — the MSI on `windows-latest`, because WiX
-does not run on Linux.
+`.github/workflows/agent-packages.yml` on a tag `agent-v2.0.0`, which attaches
+eight artefacts to the GitHub release: MSI, .deb and .rpm for x64 and arm64, plus
+the two portable executables.
+
+Linux arm64 is built on an arm64 runner, so the executable is native by
+construction. Windows arm64 is cross-built on an x64 runner: the blob carries no
+snapshot, so it is the same file injected into Node's own `win-arm64` binary.
+WinSW has no arm64 release, so the arm64 MSI ships the x64 service host —
+Windows 11 on ARM runs it under emulation while the agent itself runs natively.
 
 ## Troubleshooting
 

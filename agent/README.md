@@ -1,8 +1,9 @@
 # TaskTornado server agent
 
 > **The native agent is the supported path now.** `tasktornado-agent`
-> (Windows MSI/EXE, Linux .deb/.rpm) collects the database snapshot itself and
-> posts it, runs as a service, and has a local settings screen. See
+> (Windows MSI/EXE, Linux .deb/.rpm, x64 and arm64) collects the database
+> snapshot itself and posts it, runs as a service, and has a local settings
+> screen. See
 > [`tasktornado-agent/README.md`](tasktornado-agent/README.md) and
 > [`docs/agent/database-collection.md`](../docs/agent/database-collection.md).
 >

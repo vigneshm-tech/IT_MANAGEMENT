@@ -2,13 +2,17 @@ name: Agent packages
 
 # Builds the installers for the Windows and Linux agents.
 #
-# One source tree, two operating systems, three artefacts: an MSI and an EXE for
-# Windows, a .deb and a .rpm for Linux. Each is the same Node single executable —
-# `node --experimental-sea-config` plus `postject` — so what differs between
-# them is only the packaging and the service registration.
+# One source tree, two operating systems, four artefacts per architecture: an MSI
+# and an EXE for Windows, a .deb and a .rpm for Linux, on x64 and on arm64. Each
+# is the same Node single executable — `node --experimental-sea-config` plus
+# `postject` — so what differs between them is only the packaging and the service
+# registration.
 #
-# A Linux runner cannot produce an MSI (WiX is Windows-only) and a Windows
-# runner cannot produce a .rpm, so the matrix is the pipeline.
+# A Linux runner cannot produce an MSI (WiX is Windows-only) and a Windows runner
+# cannot produce a .rpm, so the matrix is the pipeline. Linux builds arm64 on a
+# native arm64 runner; Windows cross-builds the arm64 executable on an x64 runner
+# by injecting the blob into Node's own win-arm64 binary — the blob carries no
+# snapshot, so it is portable between processor types of the same version.
 
 on:
   push:
@@ -39,7 +43,15 @@ jobs:
 
   linux:
     needs: version
-    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-22.04
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
     defaults:
       run:
         working-directory: agent/tasktornado-agent
@@ -66,18 +78,22 @@ jobs:
         run: node build/sea.mjs
 
       - name: Debian package
-        run: VERSION="${{ needs.version.outputs.version }}" ARCH=amd64 bash packaging/build-deb.sh
+        run: VERSION="${{ needs.version.outputs.version }}" ARCH=${{ matrix.arch }} bash packaging/build-deb.sh
 
       - name: nfpm
         run: |
+          case "$(uname -m)" in
+            aarch64|arm64) nfpm_arch=arm64 ;;
+            *) nfpm_arch=x86_64 ;;
+          esac
           curl -sSfL -o /tmp/nfpm.tgz \
-            https://github.com/goreleaser/nfpm/releases/download/v2.41.1/nfpm_2.41.1_Linux_x86_64.tar.gz
+            "https://github.com/goreleaser/nfpm/releases/download/v2.41.1/nfpm_2.41.1_Linux_${nfpm_arch}.tar.gz"
           tar -xzf /tmp/nfpm.tgz -C /tmp nfpm
-          ARCH=amd64 VERSION="${{ needs.version.outputs.version }}" /tmp/nfpm package -f packaging/nfpm.yaml -p rpm -t dist/
+          ARCH=${{ matrix.arch }} VERSION="${{ needs.version.outputs.version }}" /tmp/nfpm package -f packaging/nfpm.yaml -p rpm -t dist/
 
       - uses: actions/upload-artifact@v4
         with:
-          name: linux-packages
+          name: linux-packages-${{ matrix.arch }}
           path: |
             agent/tasktornado-agent/dist/*.deb
             agent/tasktornado-agent/dist/*.rpm
@@ -118,8 +134,35 @@ jobs:
         shell: pwsh
         run: |
           & wix build -arch x64 -d Version=${{ needs.version.outputs.version }} `
+              -d AgentExe=dist\tasktornado-agent.exe `
               -o dist/TaskTornadoAgent.msi `
               packaging/windows/TaskTornadoAgent.wxs 2>&1 | Tee-Object -FilePath msi.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      # The arm64 executable is the same blob injected into Node's own win-arm64
+      # binary. WinSW has no arm64 build, so the arm64 MSI ships the x64 wrapper,
+      # which Windows 11 on ARM runs under emulation while the agent itself runs
+      # natively.
+      - name: Node for Windows on ARM
+        shell: pwsh
+        run: |
+          $v = (node -p "process.version")
+          $zip = "node-$v-win-arm64.zip"
+          Invoke-WebRequest "https://nodejs.org/dist/$v/$zip" -OutFile "$env:TEMP\$zip"
+          Expand-Archive "$env:TEMP\$zip" -DestinationPath "$env:TEMP\node-arm64" -Force
+          "SEA_NODE=$env:TEMP\node-arm64\node-$v-win-arm64\node.exe" | Out-File $env:GITHUB_ENV -Append
+          "SEA_OUT=$(Join-Path $PWD 'dist\tasktornado-agent-arm64.exe')" | Out-File $env:GITHUB_ENV -Append
+
+      - name: Single executable (arm64)
+        run: node build/sea.mjs
+
+      - name: MSI (arm64)
+        shell: pwsh
+        run: |
+          & wix build -arch arm64 -d Version=${{ needs.version.outputs.version }} `
+              -d AgentExe=dist\tasktornado-agent-arm64.exe `
+              -o dist\TaskTornadoAgent-arm64.msi `
+              packaging/windows/TaskTornadoAgent.wxs 2>&1 | Tee-Object -FilePath msi-arm64.log -Append
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Upload the WiX log
@@ -127,7 +170,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: wix-log
-          path: agent/tasktornado-agent/msi.log
+          path: |
+            agent/tasktornado-agent/msi.log
+            agent/tasktornado-agent/msi-arm64.log
           if-no-files-found: ignore
 
       - name: Report an MSI build failure
@@ -136,9 +181,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if (Test-Path msi.log) {
-            $tail = Get-Content msi.log -Tail 40 | Out-String
-            gh pr comment 1 --body "MSI build failed (agent-v2.0.0):`n``````n$tail``````"
+          $tail = @()
+          if (Test-Path msi.log) { $tail += Get-Content msi.log -Tail 30 }
+          if (Test-Path msi-arm64.log) { $tail += Get-Content msi-arm64.log -Tail 30 }
+          if ($tail.Count -gt 0) {
+            $body = "MSI build failed (agent-v${{ needs.version.outputs.version }}):`n``````n$($tail | Out-String)``````"
+            gh pr comment 1 --body $body
           }
 
       - uses: actions/upload-artifact@v4
@@ -146,7 +194,9 @@ jobs:
           name: windows-packages
           path: |
             agent/tasktornado-agent/dist/TaskTornadoAgent.msi
+            agent/tasktornado-agent/dist/TaskTornadoAgent-arm64.msi
             agent/tasktornado-agent/dist/tasktornado-agent.exe
+            agent/tasktornado-agent/dist/tasktornado-agent-arm64.exe
           if-no-files-found: error
 
   release:
@@ -165,12 +215,24 @@ jobs:
         with:
           name: TaskTornado Agent ${{ needs.version.outputs.version }}
           body: |
-            Server agent ${{ needs.version.outputs.version }}.
+            Server agent ${{ needs.version.outputs.version }}, for x64 and arm64.
 
-            - `TaskTornadoAgent.msi` — Windows service, MSI, includes WinSW
-            - `tasktornado-agent.exe` — the same agent, portable
+            Windows, x64
+            - `TaskTornadoAgent.msi` — service installer, includes WinSW
+            - `tasktornado-agent.exe` — portable, no install
+
+            Windows, arm64
+            - `TaskTornadoAgent-arm64.msi` — service installer; the agent runs
+              natively, WinSW (x64) runs under Windows' emulation
+            - `tasktornado-agent-arm64.exe` — portable, no install
+
+            Linux, x64
             - `tasktornado-agent_${{ needs.version.outputs.version }}_amd64.deb` — Debian/Ubuntu
-            - `tasktornado-agent-${{ needs.version.outputs.version }}.x86_64.rpm` — RHEL/Rocky/Alma
+            - `tasktornado-agent-${{ needs.version.outputs.version }}-1.x86_64.rpm` — RHEL/Rocky/Alma
+
+            Linux, arm64
+            - `tasktornado-agent_${{ needs.version.outputs.version }}_arm64.deb`
+            - `tasktornado-agent-${{ needs.version.outputs.version }}-1.aarch64.rpm`
 
             After installing, open http://127.0.0.1:8791 to enter the portal URL and
             API key; the databases are configured in the portal under

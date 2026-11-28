@@ -20,7 +20,9 @@
   builds, installs, and leaves a service with no image to run.
 
   The agent is renamed on install to TaskTornadoAgent.exe because WinSW's XML
-  names the process it starts; the release asset keeps its own name.
+  names the process it starts; the release asset keeps its own name. Which
+  binary is packaged is `-d AgentExe=...`, so the same fragment builds the x64
+  and the arm64 MSI.
 
   Built in CI: the wix global tool, pinned to v5, then `wix build -arch x64`,
   run from agent/tasktornado-agent, which is what the Source paths are relative
@@ -57,7 +59,7 @@
   <Fragment>
     <ComponentGroup Id="AgentFiles" Directory="INSTALLFOLDER">
       <Component Id="AgentBinary" Guid="0ACE3A75-A9A0-4A56-8DAA-E2C6468D83E2">
-        <File Id="AgentExe" Name="TaskTornadoAgent.exe" Source="dist\tasktornado-agent.exe" KeyPath="yes" />
+        <File Id="AgentExe" Name="TaskTornadoAgent.exe" Source="$(var.AgentExe)" KeyPath="yes" />
       </Component>
       <!-- WinSW reads its settings from the XML named after the executable. -->
       <Component Id="WrapperConfig" Guid="0F7C0C61-2E48-4C8E-9A61-4D2B6D9E0C11">
