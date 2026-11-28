@@ -49,7 +49,8 @@ const files = [
     os: "linux",
     arch: "amd64",
     kind: "rpm",
-    file: `tasktornado-agent-${version}.x86_64.rpm`,
+    file: `tasktornado-agent-${version}-1.x86_64.rpm`,
+    // nfpm appends its own release number: -2.0.0-1.x86_64.rpm,
     note: "RHEL / Rocky / Alma · systemd",
   },
 ];

@@ -1,7 +1,36 @@
 {
-  "_comment": "Written by .github/workflows/agent-packages.yml when an agent-v* tag publishes a release. Empty until then: the dialog offers the installer script, which is the only artefact the deployment can serve itself.",
-  "version": null,
-  "release": null,
-  "base": null,
-  "files": []
+  "_comment": "Written by .github/workflows/agent-packages.yml when an agent-v* tag publishes a release. Empty `base` means no native package exists and the portal offers the installer script.",
+  "version": "2.0.0",
+  "release": "agent-v2.0.0",
+  "base": "https://github.com/vigneshm-tech/IT_MANAGEMENT/releases/download/agent-v2.0.0",
+  "files": [
+    {
+      "os": "windows",
+      "arch": "amd64",
+      "kind": "msi",
+      "file": "TaskTornadoAgent.msi",
+      "note": "Windows service installer"
+    },
+    {
+      "os": "windows",
+      "arch": "amd64",
+      "kind": "exe",
+      "file": "tasktornado-agent.exe",
+      "note": "Portable, no install"
+    },
+    {
+      "os": "linux",
+      "arch": "amd64",
+      "kind": "deb",
+      "file": "tasktornado-agent_2.0.0_amd64.deb",
+      "note": "Debian / Ubuntu · systemd"
+    },
+    {
+      "os": "linux",
+      "arch": "amd64",
+      "kind": "rpm",
+      "file": "tasktornado-agent-2.0.0-1.x86_64.rpm",
+      "note": "RHEL / Rocky / Alma · systemd"
+    }
+  ]
 }
