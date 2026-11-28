@@ -8,6 +8,7 @@ import {
   parseAgentReport,
 } from "@/lib/agents/core";
 import { saveReport, touchAgent } from "@/lib/agents/store";
+import { billingSettingsForAgent } from "@/lib/agents/database-targets";
 import { formatClock } from "@/lib/task-window";
 
 /**
@@ -91,6 +92,13 @@ export async function POST(request: Request) {
         })
       : DISABLED_POLL_SECONDS;
 
+    /**
+     * What to read for billing, and how often. The credentials are opened for
+     * this reply only: the portal is where they are edited, and the box is the
+     * only place that needs the clear text.
+     */
+    const billing = await billingSettingsForAgent(agent.id, agent.billingIntervalSeconds);
+
     return ok({
       agent: {
         id: agent.id,
@@ -109,6 +117,8 @@ export async function POST(request: Request) {
       collect: agent.enabled ? ["inventory", "services", "patches", "iis", "events"] : [],
       /** The first contact of an install always collects straight away. */
       runRequested: agent.enabled && (Boolean(agent.runRequestedAt) || collected === null),
+      /** Database connections to read, and the schedule the portal decided. */
+      billing,
       scriptVersion: AGENT_SCRIPT_VERSION,
       schemaVersion: AGENT_SCHEMA_VERSION,
       received: { reportId: collected?.reportId ?? null, stored },

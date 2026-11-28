@@ -10,6 +10,15 @@ import {
   requestAgentRun,
   setAgentSettings,
 } from "@/lib/agents/store";
+import {
+  DEFAULT_PORTS,
+  deleteDatabaseTarget,
+  parseDatabases,
+  saveDatabaseTarget,
+  setDatabaseTargetEnabled,
+  type TargetEngine,
+  type TargetInput,
+} from "@/lib/agents/database-targets";
 
 /**
  * Sync now.
@@ -127,5 +136,88 @@ export async function removeAgentAction(formData: FormData): Promise<void> {
   if (!id) return;
 
   await removeAgent(id);
+  revalidatePath("/modules/servers");
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Database connections for billing                                          */
+/* -------------------------------------------------------------------------- */
+
+export type TargetFormState = { ok?: boolean; error?: string };
+
+/**
+ * Add or edit one connection.
+ *
+ * Returns its own error instead of throwing so the dialog can show "that agent
+ * already has a connection with this name" without losing what was typed.
+ */
+export async function saveDatabaseTargetAction(
+  _previous: TargetFormState,
+  formData: FormData,
+): Promise<TargetFormState> {
+  const user = await agentEditor();
+  if (!user) return { error: "Only the IT manager and the super admin may change database credentials." };
+
+  const agentId = agentIdFrom(formData);
+  if (!agentId) return { error: "Choose the agent that will read this database." };
+
+  const id = String(formData.get("targetId") ?? "").trim() || undefined;
+  const engine: TargetEngine = String(formData.get("engine") ?? "") === "mysql" ? "mysql" : "sqlserver";
+  const rawPort = Number(String(formData.get("port") ?? "").trim());
+  const lookback = Number(String(formData.get("lookbackDays") ?? "").trim());
+
+  const input: TargetInput = {
+    name: String(formData.get("name") ?? ""),
+    engine,
+    host: String(formData.get("host") ?? ""),
+    port: Number.isFinite(rawPort) && rawPort > 0 ? Math.round(rawPort) : DEFAULT_PORTS[engine],
+    username: String(formData.get("username") ?? ""),
+    password: String(formData.get("password") ?? "") || undefined,
+    databases: parseDatabases(String(formData.get("databases") ?? "")),
+    lookbackDays: Number.isFinite(lookback) && lookback > 0 ? Math.round(lookback) : 7,
+    saleTable: String(formData.get("saleTable") ?? "").trim(),
+    storeTable: String(formData.get("storeTable") ?? "").trim(),
+    storeCol: String(formData.get("storeCol") ?? "").trim(),
+    billDateCol: String(formData.get("billDateCol") ?? "").trim(),
+    billTimeCol: String(formData.get("billTimeCol") ?? "").trim(),
+  };
+
+  const saved = await saveDatabaseTarget(agentId, input, id);
+  if (!saved.ok) return { error: saved.error };
+
+  revalidatePath("/modules/servers");
+  return { ok: true };
+}
+
+export async function deleteDatabaseTargetAction(formData: FormData): Promise<void> {
+  const user = await agentEditor();
+  if (!user) return;
+  const id = String(formData.get("targetId") ?? "").trim();
+  if (!id) return;
+
+  await deleteDatabaseTarget(id);
+  revalidatePath("/modules/servers");
+}
+
+export async function toggleDatabaseTargetAction(formData: FormData): Promise<void> {
+  const user = await agentEditor();
+  if (!user) return;
+  const id = String(formData.get("targetId") ?? "").trim();
+  if (!id) return;
+
+  await setDatabaseTargetEnabled(id, String(formData.get("enabled") ?? "") === "true");
+  revalidatePath("/modules/servers");
+}
+
+/** How often the portal wants the snapshot posted — not the check-in cadence. */
+export async function setBillingIntervalAction(formData: FormData): Promise<void> {
+  const user = await agentEditor();
+  if (!user) return;
+  const id = agentIdFrom(formData);
+  if (!id) return;
+
+  await setAgentSettings(id, {
+    billingIntervalSeconds: Number(formData.get("billingIntervalSeconds") ?? 0),
+  });
   revalidatePath("/modules/servers");
 }

@@ -1,0 +1,133 @@
+# TaskTornado agent
+
+The service that runs on a POS server: it reads the billing snapshot from SQL
+Server and MySQL, posts it to the portal, and reports the box's own inventory.
+No PowerShell, no scheduled task, no HTML file on the server.
+
+- **Windows** — `TaskTornadoAgent.msi` (or the portable `tasktornado-agent.exe`)
+- **Linux** — `tasktornado-agent_x.y.z_amd64.deb`, `tasktornado-agent-x.y.z.x86_64.rpm`
+- **Inside** — a single Node executable with both database drivers bundled; the
+  box needs no Node, no .NET and no PowerShell.
+
+## Configure
+
+Two halves, on purpose.
+
+| Where | What | Why |
+| --- | --- | --- |
+| **The box** (`http://127.0.0.1:8791`) | API URL, API key | Only the box can be trusted to hold the key, and only a person at the console should set it |
+| **The portal** (Servers → Agents) | Interval, window, enable/disable, the database connections and their passwords, which databases to read, table and column names | Changes take effect on the next check-in, with nothing reinstalled and nobody visiting the site |
+
+Open the settings page on the server itself — it listens on `127.0.0.1` only. Then
+add the connections in the portal; they arrive on the next check-in (immediately,
+by pressing **Check in now**).
+
+### The file on the box
+
+```
+Linux    /etc/tasktornado/agent.json         (0600)
+Windows  %ProgramData%\TaskTornado\agent.json (ACL: SYSTEM + Administrators)
+```
+
+```json
+{
+  "apiUrl": "https://tasktornado.vercel.app",
+  "apiKey": "tt_…",
+  "uiPort": 8791,
+  "intervalSeconds": 900
+}
+```
+
+`intervalSeconds` is only the fallback: the portal's interval wins as soon as the
+first check-in comes back.
+
+## Commands
+
+```
+tasktornado-agent run                 the collection loop (what the service starts)
+tasktornado-agent ui [--port 8791]    the settings page only
+tasktornado-agent collect             check in, collect, post once; prints the result
+tasktornado-agent install             install and start the service (root / Administrator)
+tasktornado-agent uninstall           stop and remove the service
+tasktornado-agent status              is the service installed and running?
+```
+
+`collect` is the first thing to run after an install: it proves the URL, the key
+and one database before the service is registered.
+
+## Install as a service
+
+**Linux**
+
+```bash
+sudo dpkg -i tasktornado-agent_2.0.0_amd64.deb      # or: sudo rpm -i tasktornado-agent-2.0.0.x86_64.rpm
+sudo tasktornado-agent ui                            # enter URL + key (Ctrl-C afterwards)
+sudo systemctl restart tasktornado-agent
+systemctl status tasktornado-agent
+```
+
+The package installs `/usr/bin/tasktornado-agent` and
+`/usr/lib/systemd/system/tasktornado-agent.service`, enables the unit, and starts
+it only if a configuration already exists.
+
+**Windows**
+
+```powershell
+msiexec /i TaskTornadoAgent.msi
+# then open http://127.0.0.1:8791 and enter the URL and key
+Get-Service TaskTornadoAgent
+```
+
+The MSI installs the agent plus **WinSW**, which is the actual service host. A
+Node executable cannot answer the Service Control Manager, so registering it
+directly would install cleanly and then fail with error 1053. WinSW also supplies
+restart-on-failure and log rotation.
+
+## What a run does
+
+1. **Check in** (`POST /api/v1/agents/checkin`) — heartbeat plus inventory
+   summary; the answer carries the interval, the run request and the database
+   connections with their passwords.
+2. **Collect**, one connection at a time: list databases, read sizes from
+   `sys.master_files` (SQL Server) or `INFORMATION_SCHEMA.TABLES` (MySQL),
+   discover the sale and store tables, then a single count per database.
+3. **Post** (`POST /api/v1/agents/billing`) — the whole estate in one body, so the
+   page is a photograph of one moment rather than a half-updated table.
+4. **Sleep** until the next interval.
+
+A connection that fails is an error on the report; a run that reads no database
+posts nothing, so the last good snapshot survives.
+
+The query port is documented in [`docs/agent/billing-collection.md`](../../docs/agent/billing-collection.md).
+
+## Build
+
+```bash
+npm ci
+npm run build      # tsc
+npm run bundle     # dist/agent.cjs — one file, drivers included
+npm test           # smoke: stub portal, both engines unreachable, no post
+npm run dist       # single executable via node --experimental-sea-config + postject
+npm run deb        # dist/tasktornado-agent_<version>_amd64.deb (dpkg-deb)
+```
+
+The RPM comes from nfpm (`packaging/nfpm.yaml`), the MSI from WiX
+(`packaging/windows/TaskTornadoAgent.wxs`). Both run in
+`.github/workflows/agent-packages.yml` on a tag `agent-v2.0.0`, which attaches the
+four artefacts to the GitHub release — the MSI on `windows-latest`, because WiX
+does not run on Linux.
+
+## Troubleshooting
+
+| Symptom | Cause |
+| --- | --- |
+| `401 unauthorized` in the log | The key is wrong, revoked, or lacks `agents:write` |
+| `403 insufficient_scope` | The key is an `iis` key, not an agent key |
+| "no database connection configured yet" | Nothing added in the portal, or the agent's check-in has not succeeded |
+| A database listed as skipped | No sale table with `billdate`/`transid`; set the table names on the connection |
+| Stores show zero every day | The store column differs from the sale table's; set **Store code column** |
+| Login timeout on one database | The login lacks `db_datareader`, or the database is offline |
+| Page unaffected after a run | The run posted nothing (see the banner), or it went to a different portal URL |
+
+Logs: `journalctl -u tasktornado-agent` on Linux, `%ProgramData%\TaskTornado\state\agent.log`
+on Windows (both also in the settings page, last 60 lines).

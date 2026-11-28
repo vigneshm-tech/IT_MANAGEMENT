@@ -164,6 +164,13 @@ function InstallCard({ portalUrl }: { portalUrl: string }) {
             Open API keys
           </Link>
         </div>
+        <p className="mt-3 border-t border-line pt-3 text-[11.5px] leading-relaxed text-muted">
+          Collecting database billing needs the native agent — an MSI on Windows, a
+          .deb/.rpm on Linux. It installs as a service, and its own settings page at{" "}
+          <span className="font-mono text-[11px] text-navy">http://127.0.0.1:8791</span>{" "}
+          takes the portal URL and key; the databases are added below, and reach the
+          box on its next check-in.
+        </p>
       </div>
     </div>
   );

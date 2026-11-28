@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The MSI.
+
+  Two executables are installed, not one, and that is deliberate:
+
+    TaskTornadoAgent.exe     the agent itself — a Node single executable, which
+                             knows nothing about the Service Control Manager.
+    TaskTornadoAgentSvc.exe  WinSW, a ~1 MB wrapper whose only job is to be a
+                             Windows service and keep the agent running.
+
+  Registering the agent's own exe as a service installs cleanly and then fails
+  to start with error 1053 ("did not respond in a timely fashion"). WinSW is the
+  smallest reliable way to avoid that, and it brings restart-on-failure and log
+  rotation with it through TaskTornadoAgentSvc.xml.
+
+  Built in CI (dotnet tool install --global wix; wix build ... -d Version=2.0.0).
+  Not built on a Linux box: WiX is Windows-only.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package
+    Name="TaskTornado Server Agent"
+    Manufacturer="TaskTornado"
+    Version="$(var.Version)"
+    UpgradeCode="C601567B-C18B-4697-BA8C-7BB0C2AD5C90"
+    Scope="perMachine"
+    Compressed="yes">
+
+    <MajorUpgrade DowngradeErrorMessage="A newer version of the TaskTornado agent is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="TaskTornado Agent" />
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="ShortcutFolder" Name="TaskTornado" />
+    </StandardDirectory>
+
+    <Feature Id="Agent" Title="TaskTornado Server Agent" Level="1">
+      <ComponentGroupRef Id="AgentFiles" />
+      <ComponentGroupRef Id="AgentService" />
+      <ComponentGroupRef Id="AgentShortcuts" />
+    </Feature>
+  </Package>
+
+  <Fragment>
+    <ComponentGroup Id="AgentFiles" Directory="INSTALLFOLDER">
+      <Component Id="AgentBinary" Guid="0ACE3A75-A9A0-4A56-8DAA-E2C6468D83E2">
+        <File Id="AgentExe" Source="..\dist\tasktornado-agent.exe" KeyPath="yes" />
+      </Component>
+      <Component Id="WrapperBinary" Guid="CF6EF088-0C56-4111-BE7E-95588D7853FC">
+        <File Id="WrapperExe" Source="..\vendor\TaskTornadoAgentSvc.exe" KeyPath="yes" />
+        <File Id="WrapperXml" Source="TaskTornadoAgentSvc.xml" />
+      </Component>
+    </ComponentGroup>
+  </Fragment>
+
+  <Fragment>
+    <ComponentGroup Id="AgentService" Directory="INSTALLFOLDER">
+      <Component Id="ServiceRegistration" Guid="74738942-4AE7-4C25-8402-273D23065D73">
+        <ServiceInstall
+          Id="AgentServiceInstall"
+          Name="TaskTornadoAgent"
+          DisplayName="TaskTornado Server Agent"
+          Description="Collects the POS billing snapshot and reports it to the TaskTornado portal."
+          Type="ownProcess"
+          Start="auto"
+          ErrorControl="normal" />
+        <ServiceControl
+          Id="AgentServiceControl"
+          Name="TaskTornadoAgent"
+          Start="install"
+          Stop="both"
+          Remove="uninstall"
+          Wait="yes" />
+        <RegistryValue Root="HKLM" Key="Software\TaskTornado\Agent" Name="Installed" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+  </Fragment>
+
+  <Fragment>
+    <ComponentGroup Id="AgentShortcuts" Directory="ShortcutFolder">
+      <Component Id="SettingsShortcut" Guid="8AE8FEA8-B0E8-4604-BE39-F2395785BE68">
+        <!-- The settings screen is local: this opens the page the service serves. -->
+        <File Id="SettingsUrl" Name="Agent settings.url" Source="TaskTornadoAgent.url" KeyPath="yes" />
+        <RemoveFolder Id="RemoveShortcutFolder" Directory="ShortcutFolder" On="uninstall" />
+        <RegistryValue Root="HKLM" Key="Software\TaskTornado\Agent" Name="Shortcut" Type="integer" Value="1" />
+      </Component>
+      <Component Id="SettingsStartMenu" Guid="B25F497E-28D0-40FF-81AC-93F5DC713492" Directory="ShortcutFolder">
+        <Shortcut Id="SettingsStartMenuShortcut"
+                  Name="TaskTornado agent settings"
+                  Target="[INSTALLFOLDER]TaskTornadoAgent.url"
+                  WorkingDirectory="INSTALLFOLDER" />
+        <RegistryValue Root="HKLM" Key="Software\TaskTornado\Agent" Name="StartMenu" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+  </Fragment>
+</Wix>

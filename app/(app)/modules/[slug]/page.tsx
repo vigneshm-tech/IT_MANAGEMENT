@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { headers } from "next/headers";
 import { AccessDenied } from "@/components/modules/access-denied";
 import { AgentsView } from "@/components/modules/agents-view";
+import { DatabaseTargets } from "@/components/modules/database-targets";
 import { ApprovalsView } from "@/components/modules/approvals-view";
 import { ClientsView } from "@/components/modules/clients-view";
 import { MastersView } from "@/components/modules/masters-view";
@@ -39,6 +40,8 @@ import {
 } from "@/lib/records/repository";
 import { listTasks } from "@/lib/tasks/repository";
 import { listAgents, listLatestReports } from "@/lib/agents/store";
+import { listDatabaseTargets } from "@/lib/agents/database-targets";
+import { secretsConfigured } from "@/lib/agents/secrets";
 import { originFrom } from "@/lib/mcp/origin";
 import { taskWindowFor } from "@/lib/task-window";
 import { taskWindowSettingsFor } from "@/lib/users/task-window";
@@ -135,15 +138,32 @@ export default async function ModulePage({ params, searchParams }: PageProps) {
           listAgents(),
           headers(),
         ]);
-        const latest = await listLatestReports(agents.map((agent) => agent.id));
+        const [latest, targets] = await Promise.all([
+          listLatestReports(agents.map((agent) => agent.id)),
+          listDatabaseTargets(),
+        ]);
         return (
-          <AgentsView
-            agents={agents}
-            latest={latest}
-            error={error}
-            canManage={can(user.role, "servers", "admin")}
-            portalUrl={originFrom(requestHeaders)}
-          />
+          <>
+            <AgentsView
+              agents={agents}
+              latest={latest}
+              error={error}
+              canManage={can(user.role, "servers", "admin")}
+              portalUrl={originFrom(requestHeaders)}
+            />
+            {/* Read and written by the agent, edited here: the credentials half
+                of the two-way split, next to the interval it already sets. */}
+            <DatabaseTargets
+              agents={agents.map((agent) => ({
+                id: agent.id,
+                hostname: agent.hostname,
+                billingIntervalSeconds: agent.billingIntervalSeconds,
+              }))}
+              targets={targets}
+              canManage={can(user.role, "servers", "admin")}
+              sealed={secretsConfigured()}
+            />
+          </>
         );
       }
 

@@ -36,3 +36,7 @@ yarn-error.log*
 # editor
 .idea
 .vscode
+
+# agent build output (installers are release artefacts, not source)
+agent/tasktornado-agent/dist
+agent/tasktornado-agent/vendor

@@ -31,6 +31,8 @@ export type AgentRecord = {
   agentVersion: string | null;
   apiKeyId: string | null;
   intervalSeconds: number;
+  /** How often the portal wants the billing snapshot posted, separate from check-in. */
+  billingIntervalSeconds: number;
   reportedIntervalSeconds: number | null;
   window: CollectionWindow;
   enabled: boolean;
@@ -55,7 +57,7 @@ export type AgentReportRow = {
 };
 
 const COLUMNS =
-  "id, agent_key, hostname, domain, os_name, os_version, agent_version, api_key_id, interval_seconds, reported_interval_seconds, window_start, window_end, enabled, run_requested_at, last_seen_at, last_report_at, last_status, last_error, created_at, updated_at";
+  "id, agent_key, hostname, domain, os_name, os_version, agent_version, api_key_id, interval_seconds, billing_interval_seconds, reported_interval_seconds, window_start, window_end, enabled, run_requested_at, last_seen_at, last_report_at, last_status, last_error, created_at, updated_at";
 
 type AgentRow = {
   id: string;
@@ -67,6 +69,7 @@ type AgentRow = {
   agent_version: string | null;
   api_key_id: string | null;
   interval_seconds: number;
+  billing_interval_seconds: number | null;
   reported_interval_seconds: number | null;
   window_start: string | null;
   window_end: string | null;
@@ -91,6 +94,7 @@ function mapAgent(row: AgentRow): AgentRecord {
     agentVersion: row.agent_version,
     apiKeyId: row.api_key_id,
     intervalSeconds: clampInterval(row.interval_seconds),
+    billingIntervalSeconds: row.billing_interval_seconds ?? 3600,
     reportedIntervalSeconds: row.reported_interval_seconds,
     window: agentWindow(row.window_start, row.window_end),
     enabled: row.enabled !== false,
@@ -292,6 +296,7 @@ export async function touchAgent(
         agentVersion: input.agentVersion,
         apiKeyId: input.apiKeyId,
         intervalSeconds: AGENT_DEFAULT_INTERVAL,
+        billingIntervalSeconds: 3600,
         reportedIntervalSeconds: input.reportedIntervalSeconds,
         window: null,
         enabled: true,
@@ -447,6 +452,7 @@ export async function setAgentSettings(
   id: string,
   patch: {
     intervalSeconds?: number;
+    billingIntervalSeconds?: number;
     window?: { start: string | null; end: string | null };
     enabled?: boolean;
   },
@@ -455,6 +461,12 @@ export async function setAgentSettings(
 
   if (patch.intervalSeconds !== undefined) {
     update.interval_seconds = clampInterval(patch.intervalSeconds);
+  }
+  if (patch.billingIntervalSeconds !== undefined) {
+    update.billing_interval_seconds = Math.max(
+      300,
+      Math.min(86_400, Math.round(patch.billingIntervalSeconds)),
+    );
   }
   if (patch.window) {
     const window = agentWindow(patch.window.start ?? "", patch.window.end ?? "");
@@ -470,6 +482,12 @@ export async function setAgentSettings(
     const agent = memory().agents.find((entry) => entry.id === id);
     if (!agent) return { ok: false, error: "That agent no longer exists." };
     if (patch.intervalSeconds !== undefined) agent.intervalSeconds = clampInterval(patch.intervalSeconds);
+    if (patch.billingIntervalSeconds !== undefined) {
+      agent.billingIntervalSeconds = Math.max(
+        300,
+        Math.min(86_400, Math.round(patch.billingIntervalSeconds)),
+      );
+    }
     if (patch.enabled !== undefined) agent.enabled = patch.enabled;
     if (patch.window) {
       agent.window = agentWindow(patch.window.start ?? "", patch.window.end ?? "");
