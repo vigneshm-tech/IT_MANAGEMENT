@@ -1,6 +1,6 @@
 "use client";
 
-import { Users } from "lucide-react";
+import { Eye, PencilLine, Users } from "lucide-react";
 import { useMemo, useState } from "react";
 import {
   DataTable,
@@ -15,6 +15,7 @@ import { StatusPill, humanise } from "@/components/ui/status-pill";
 import { UsersTabs } from "@/components/modules/users-tabs";
 import { UserForm } from "@/components/modules/user-form";
 import { buttonClass } from "@/components/ui/button";
+import { IconActionButton } from "@/components/ui/icon-action";
 import { roleOf } from "@/lib/roles";
 import { windowLabelFor } from "@/lib/task-window";
 import type { RoleOption } from "@/lib/roles/types";
@@ -85,6 +86,7 @@ export function UsersView({
     return user.role && taskRoles.includes(user.role) ? "Office hours" : "—";
   };
   const [viewing, setViewing] = useState<DirectoryUser | null>(null);
+  const [editing, setEditing] = useState<DirectoryUser | null>(null);
   const [adding, setAdding] = useState(false);
 
   const groupOptions = useMemo(
@@ -107,13 +109,19 @@ export function UsersView({
         if (!self && canManage) {
           actions.push(
             user.status === "suspended"
-              ? { label: "Reactivate", value: "activate", tone: "primary" }
-              : { label: "Suspend", value: "suspend" },
+              ? {
+                  label: `Reactivate ${user.name}`,
+                  value: "activate",
+                  tone: "primary",
+                  icon: "activate",
+                }
+              : { label: `Suspend ${user.name}`, value: "suspend", icon: "suspend" },
           );
           actions.push({
-            label: "Delete",
+            label: `Delete ${user.name}`,
             value: "delete",
             tone: "danger",
+            icon: "delete",
             confirm: `Delete ${user.name}? The account is removed permanently and cannot be restored.`,
           });
         }
@@ -174,14 +182,26 @@ export function UsersView({
         renderRowExtras={(row) => {
           const user = users.find((entry) => entry.id === row.id);
           if (!user) return null;
+          const self = user.id === currentUserId;
           return (
-            <button
-              type="button"
-              onClick={() => setViewing(user)}
-              className="rounded px-2 py-1 text-[11.5px] font-medium text-navy transition-colors hover:bg-[#eef2f8]"
-            >
-              View
-            </button>
+            <>
+              <IconActionButton
+                label={`View ${user.name}`}
+                onClick={() => setViewing(user)}
+                className="text-navy"
+              >
+                <Eye className="h-3.5 w-3.5" aria-hidden />
+              </IconActionButton>
+              {canManage && !self && (
+                <IconActionButton
+                  label={`Edit ${user.name}`}
+                  tone="primary"
+                  onClick={() => setEditing(user)}
+                >
+                  <PencilLine className="h-3.5 w-3.5" aria-hidden />
+                </IconActionButton>
+              )}
+            </>
           );
         }}
         emptyState={
@@ -192,6 +212,26 @@ export function UsersView({
           />
         }
       />
+
+      <Dialog
+        open={editing !== null}
+        onClose={() => setEditing(null)}
+        title={editing ? `Edit ${editing.name}` : "Edit user"}
+        size="lg"
+      >
+        {editing && (
+          <UserForm
+            user={editing}
+            groups={groupOptions}
+            roles={roles}
+            taskRoles={taskRoles}
+            defaultGroupId={
+              groups.find((group) => group.members.some((member) => member.id === editing.id))?.id ?? ""
+            }
+            onClose={() => setEditing(null)}
+          />
+        )}
+      </Dialog>
 
       <Dialog
         open={viewing !== null}

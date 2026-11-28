@@ -120,17 +120,24 @@ export function MasterRegister({
     },
     actions: canEdit
       ? [
-          { label: "Edit", href: `${basePath}/${item.id}`, tone: "default" as const },
           {
-            label: item.status === "active" ? "Deactivate" : "Activate",
+            label: `Edit ${item.name}`,
+            href: `${basePath}/${item.id}`,
+            tone: "default" as const,
+            icon: "edit" as const,
+          },
+          {
+            label: `${item.status === "active" ? "Deactivate" : "Activate"} ${item.name}`,
             value: "toggle",
             tone: "primary" as const,
+            icon: item.status === "active" ? ("pause" as const) : ("resume" as const),
           },
           {
             // Delete never fires from the row: the link opens the confirm panel.
-            label: "Delete",
+            label: `Delete ${item.name}`,
             href: `${basePath}?delete=${item.id}`,
             tone: "danger" as const,
+            icon: "delete" as const,
           },
         ]
       : [],

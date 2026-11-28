@@ -7,7 +7,12 @@ import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { buttonClass } from "@/components/ui/button";
 import type { RoleOption } from "@/lib/roles/types";
 import type { UserGroup } from "@/lib/users/groups";
-import { createUserAction } from "@/app/(app)/modules/users/actions";
+import type { DirectoryUser } from "@/lib/users/repository";
+import { formatClock, isAllDayWindow } from "@/lib/task-window";
+import {
+  createUserAction,
+  saveUserAction,
+} from "@/app/(app)/modules/users/actions";
 
 const inputClass =
   "h-9 w-full rounded-md border border-line-strong bg-surface px-2.5 text-[13px] text-navy outline-none transition-colors placeholder:text-muted focus:border-navy focus:ring-2 focus:ring-navy/10";
@@ -47,10 +52,17 @@ function Field({
  * Searchable group picker. The chosen id is submitted through a hidden input,
  * so the form stays a plain server action.
  */
-function GroupPicker({ groups }: { groups: Pick<UserGroup, "id" | "name">[] }) {
+function GroupPicker({
+  groups,
+  defaultValue = "",
+}: {
+  groups: Pick<UserGroup, "id" | "name">[];
+  /** The group the account is in today, for an edit. */
+  defaultValue?: string;
+}) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [value, setValue] = useState("");
+  const [value, setValue] = useState(defaultValue);
   const [active, setActive] = useState(0);
   const wrapRef = useRef<HTMLDivElement>(null);
 
@@ -158,16 +170,23 @@ function GroupPicker({ groups }: { groups: Pick<UserGroup, "id" | "name">[] }) {
 }
 
 /**
- * Inline add-user panel — no dialog.
+ * The add / edit panel.
  *
- * The task enrolment window only appears for an access level that can open the
- * Tasks module (`taskRoles`), because the window decides *when* somebody who
- * may already raise tasks is allowed to — it never grants the module.
+ * One form for both because they are the same questions about the same person;
+ * only the email is fixed once the account exists, since that is the identity
+ * the session is issued against. Editing exists so a typo never forces anybody
+ * to delete an account and re-create it — every task, ticket and audit row
+ * points at the id that would be lost.
+ *
+ * The task module window is always asked for, in the two answers people give:
+ * a from/to pair, or the 24-hours box that disables the pair.
  */
 export function UserForm({
   groups,
   roles,
   taskRoles,
+  user,
+  defaultGroupId = "",
   onClose,
 }: {
   groups: Pick<UserGroup, "id" | "name">[];
@@ -175,16 +194,31 @@ export function UserForm({
   roles: RoleOption[];
   /** The access levels whose role can open Tasks. */
   taskRoles: string[];
+  /** Present when editing an existing account. */
+  user?: DirectoryUser;
+  defaultGroupId?: string;
   onClose: () => void;
 }) {
-  const [state, formAction, pending] = useActionState(createUserAction, {});
-  const [role, setRole] = useState("");
+  const editing = Boolean(user);
+  const [state, formAction, pending] = useActionState(
+    editing ? saveUserAction : createUserAction,
+    {},
+  );
+  const [role, setRole] = useState(user?.role ?? "");
   const tasksAllowed = taskRoles.includes(role);
   // 24 hours is a checkbox, not two magic times: ticking it disables the pair
   // and the action stores the all-day window the guard understands.
-  const [allDay, setAllDay] = useState(false);
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
+  const [allDay, setAllDay] = useState(isAllDayWindow(user?.taskWindow ?? null));
+  const [from, setFrom] = useState(
+    user?.taskWindow && !isAllDayWindow(user.taskWindow)
+      ? formatClock(user.taskWindow.startMinute)
+      : "",
+  );
+  const [to, setTo] = useState(
+    user?.taskWindow && !isAllDayWindow(user.taskWindow)
+      ? formatClock(user.taskWindow.endMinute)
+      : "",
+  );
 
   useEffect(() => {
     if (state.ok) onClose();
@@ -192,40 +226,58 @@ export function UserForm({
 
   return (
     <form action={formAction} className="border border-line bg-surface">
+      {user && <input type="hidden" name="id" value={user.id} />}
+
       <div className="grid grid-cols-1 gap-x-4 gap-y-3 px-4 py-4 sm:grid-cols-2 lg:grid-cols-3">
         <Field label="Employee name" required>
           <input
             name="fullName"
             required
             autoComplete="name"
+            defaultValue={user?.name ?? ""}
             placeholder="Priya Raman"
             className={inputClass}
           />
         </Field>
 
         <Field label="Employee ID" required>
-          <input name="employeeId" required placeholder="EMP-1042" className={inputClass} />
+          <input
+            name="employeeId"
+            required
+            defaultValue={user?.employeeId ?? ""}
+            placeholder="EMP-1042"
+            className={inputClass}
+          />
         </Field>
 
         <Field label="Employee designation" required>
           <input
             name="designation"
             required
+            defaultValue={user?.title ?? ""}
             placeholder="IT Support Engineer"
             className={inputClass}
           />
         </Field>
 
-        <Field label="Work email" required>
-          <input
-            name="email"
-            type="email"
-            required
-            autoComplete="email"
-            placeholder="priya.raman@company.com"
-            className={inputClass}
-          />
-        </Field>
+        {editing ? (
+          <Field label="Work email" hint="Fixed — it is the sign-in identity." plain>
+            <p className="flex h-9 items-center rounded-md border border-line bg-canvas px-2.5 text-[13px] text-muted">
+              {user?.email}
+            </p>
+          </Field>
+        ) : (
+          <Field label="Work email" required>
+            <input
+              name="email"
+              type="email"
+              required
+              autoComplete="email"
+              placeholder="priya.raman@company.com"
+              className={inputClass}
+            />
+          </Field>
+        )}
 
         <Field label="Access level" required>
           <select
@@ -247,7 +299,7 @@ export function UserForm({
         </Field>
 
         <Field label="Access group" required plain>
-          <GroupPicker groups={groups} />
+          <GroupPicker groups={groups} defaultValue={defaultGroupId} />
           {groups.length === 0 && (
             <span className="mt-1 block text-[11px] text-muted">
               No groups yet — create one in{" "}
@@ -317,22 +369,31 @@ export function UserForm({
           </p>
         </div>
 
-        <Field label="Temporary password" required hint="At least 8 characters.">
-          <input
-            name="password"
-            type="password"
-            required
-            minLength={8}
-            autoComplete="new-password"
-            placeholder="••••••••"
-            className={inputClass}
-          />
-        </Field>
+        {editing ? (
+          <Field label="Status" required>
+            <select name="status" defaultValue={user?.status === "suspended" ? "suspended" : "active"} className={inputClass}>
+              <option value="active">Active</option>
+              <option value="suspended">Suspended</option>
+            </select>
+          </Field>
+        ) : (
+          <Field label="Temporary password" required hint="At least 8 characters.">
+            <input
+              name="password"
+              type="password"
+              required
+              minLength={8}
+              autoComplete="new-password"
+              placeholder="••••••••"
+              className={inputClass}
+            />
+          </Field>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center gap-2 border-t border-line px-4 py-3">
         <button type="submit" disabled={pending} className={buttonClass({ size: "sm" })}>
-          {pending ? "Adding…" : "Add user"}
+          {pending ? (editing ? "Saving…" : "Adding…") : editing ? "Save changes" : "Add user"}
         </button>
         <button
           type="button"

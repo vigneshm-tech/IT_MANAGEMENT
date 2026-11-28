@@ -1,9 +1,10 @@
 import Link from "next/link";
-import { Activity, AlertTriangle, Clock, RefreshCw, Server } from "lucide-react";
+import { Activity, AlertTriangle, ArrowUpRight, Clock, RefreshCw, Server } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StatusPill } from "@/components/ui/status-pill";
 import { buttonClass } from "@/components/ui/button";
+import { IconActionLink } from "@/components/ui/icon-action";
 import {
   Table,
   TableBody,
@@ -364,12 +365,13 @@ export function ServersView({
                       {rebootLabel(endpoint)}
                     </TableCell>
                     <TableCell className="text-right">
-                      <Link
+                      <IconActionLink
+                        label={`Open ${endpoint.name}`}
                         href={`/modules/servers/${endpoint.id}`}
-                        className="text-[12px] font-medium text-navy hover:underline"
+                        tone="primary"
                       >
-                        Open
-                      </Link>
+                        <ArrowUpRight className="h-3.5 w-3.5" aria-hidden />
+                      </IconActionLink>
                     </TableCell>
                   </TableRow>
                 );

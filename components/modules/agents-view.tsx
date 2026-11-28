@@ -8,6 +8,7 @@ import {
   Check,
   Clock,
   Copy,
+  Eye,
   Play,
   Power,
   Server,
@@ -22,6 +23,7 @@ import {
 } from "@/lib/agents/targets";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Dialog } from "@/components/ui/dialog";
+import { IconActionButton } from "@/components/ui/icon-action";
 import { buttonClass } from "@/components/ui/button";
 import {
   Table,
@@ -320,9 +322,11 @@ export function AgentsView({
                             </select>
                             <button
                               type="submit"
-                              className="h-8 rounded-md border border-line-strong px-2 text-[11.5px] font-medium text-navy hover:bg-[#f2f5fa]"
+                              title={`Save the interval for ${agent.hostname}`}
+                              aria-label={`Save the interval for ${agent.hostname}`}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-line-strong text-navy hover:bg-[#f2f5fa] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-navy/25"
                             >
-                              Save
+                              <Check className="h-3.5 w-3.5" aria-hidden />
                             </button>
                           </form>
                         ) : (
@@ -346,36 +350,36 @@ export function AgentsView({
                             <>
                               <form action={runAgentNowAction}>
                                 <input type="hidden" name="agentId" value={agent.id} />
-                                <button
-                                  type="submit"
-                                  title="Collect on the next check-in"
-                                  className="inline-flex h-7 items-center gap-1 rounded border border-line-strong px-2 text-[11.5px] font-medium text-navy hover:bg-[#f2f5fa]"
+                                <IconActionButton
+                                  label="Run now — collect on the next check-in"
+                                  tone="primary"
+                                  title="Run now"
+                                  className="border border-line-strong"
                                 >
-                                  <Play className="h-3 w-3" aria-hidden />
-                                  Run now
-                                </button>
+                                  <Play className="h-3.5 w-3.5" aria-hidden />
+                                </IconActionButton>
                               </form>
                               <form action={setAgentEnabledAction}>
                                 <input type="hidden" name="agentId" value={agent.id} />
                                 <input type="hidden" name="enabled" value={agent.enabled ? "false" : "true"} />
-                                <button
-                                  type="submit"
-                                  title={agent.enabled ? "Stop collecting" : "Resume collecting"}
-                                  className="inline-flex h-7 items-center gap-1 rounded border border-line-strong px-2 text-[11.5px] font-medium text-navy hover:bg-[#f2f5fa]"
+                                <IconActionButton
+                                  label={agent.enabled ? "Stop collecting" : "Resume collecting"}
+                                  tone="primary"
+                                  className="border border-line-strong"
                                 >
-                                  <Power className="h-3 w-3" aria-hidden />
-                                  {agent.enabled ? "Pause" : "Resume"}
-                                </button>
+                                  <Power className="h-3.5 w-3.5" aria-hidden />
+                                </IconActionButton>
                               </form>
                             </>
                           )}
-                          <button
-                            type="button"
+                          <IconActionButton
+                            label={`Details for ${agent.hostname}`}
+                            tone="primary"
+                            className="border border-line-strong"
                             onClick={() => setViewing(agent)}
-                            className="h-7 rounded border border-line-strong px-2 text-[11.5px] font-medium text-navy hover:bg-[#f2f5fa]"
                           >
-                            Details
-                          </button>
+                            <Eye className="h-3.5 w-3.5" aria-hidden />
+                          </IconActionButton>
                         </div>
                       </TableCell>
                     </TableRow>

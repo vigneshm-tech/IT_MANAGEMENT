@@ -96,16 +96,32 @@ export function ClientsView({
       },
       actions: canEdit
         ? [
-            { label: "Edit", href: `/modules/clients/${client.id}/edit`, tone: "primary" as const },
+            {
+              label: `Edit ${client.name}`,
+              href: `/modules/clients/${client.id}/edit`,
+              tone: "primary" as const,
+              icon: "edit" as const,
+            },
             client.status === "active"
-              ? { label: "Deactivate", value: "deactivate", tone: "default" as const }
-              : { label: "Activate", value: "activate", tone: "default" as const },
+              ? {
+                  label: `Deactivate ${client.name}`,
+                  value: "deactivate",
+                  tone: "default" as const,
+                  icon: "pause" as const,
+                }
+              : {
+                  label: `Activate ${client.name}`,
+                  value: "activate",
+                  tone: "default" as const,
+                  icon: "resume" as const,
+                },
             ...(canDelete
               ? [
                   {
-                    label: "Delete",
+                    label: `Delete ${client.name}`,
                     value: "delete",
                     tone: "danger" as const,
+                    icon: "delete" as const,
                     confirm: `Delete ${client.name}? The account and its custom field answers are removed permanently.`,
                   },
                 ]

@@ -74,6 +74,27 @@ export function createDemoUser(input: {
   return { ...user };
 }
 
+/** Edit an existing demo account in place — same fields the Supabase RPC takes. */
+export function updateDemoUser(
+  id: string,
+  input: {
+    name: string;
+    employeeId: string;
+    title: string;
+    role: RoleId;
+    taskWindow: TaskWindowSettings | null;
+  },
+): DirectoryUser | null {
+  const user = users().find((entry) => entry.id === id);
+  if (!user) return null;
+  user.name = input.name;
+  user.employeeId = input.employeeId.trim().toUpperCase();
+  user.title = input.title;
+  user.role = input.role;
+  user.taskWindow = input.taskWindow;
+  return { ...user };
+}
+
 export function setDemoUserStatus(id: string, status: DirectoryUser["status"]): boolean {
   const user = users().find((entry) => entry.id === id);
   if (!user) return false;

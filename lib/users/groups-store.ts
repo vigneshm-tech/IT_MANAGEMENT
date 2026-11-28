@@ -1,5 +1,6 @@
 import { DEMO_USERS } from "../demo-users";
 import { normalizeGroupName, type UserGroup, type UserGroupMember } from "./groups";
+import { findDemoDirectoryUser } from "./store";
 
 /**
  * In-memory groups for demo mode (no Supabase configured).
@@ -98,9 +99,27 @@ export function deleteDemoGroup(id: string): boolean {
 export function addDemoGroupMember(groupId: string, userId: string): boolean {
   const group = rows().find((entry) => entry.id === groupId);
   if (!group) return false;
-  if (!DEMO_USERS.some((user) => user.id === userId)) return false;
+  // Accounts added in this session live in the demo directory, not in the seed
+  // list, so both are checked before refusing the membership.
+  if (!DEMO_USERS.some((user) => user.id === userId) && !findDemoDirectoryUser(userId)) {
+    return false;
+  }
   if (group.memberIds.includes(userId)) return false;
   group.memberIds.push(userId);
+  return true;
+}
+
+/** Put a person in exactly one group — what the edit form means by "group". */
+export function setDemoGroupMembership(userId: string, groupId: string): boolean {
+  const all = rows();
+  if (!all.some((group) => group.id === groupId)) return false;
+  for (const group of all) {
+    const index = group.memberIds.indexOf(userId);
+    if (index !== -1) group.memberIds.splice(index, 1);
+  }
+  const target = all.find((group) => group.id === groupId);
+  if (!target) return false;
+  target.memberIds.push(userId);
   return true;
 }
 

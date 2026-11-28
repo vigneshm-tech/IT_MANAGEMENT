@@ -1,10 +1,11 @@
 "use client";
 
-import { UsersRound, X } from "lucide-react";
+import { ChevronDown, ChevronRight, Trash2, UsersRound, X } from "lucide-react";
 import { useActionState, useEffect, useMemo, useState } from "react";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { buttonClass } from "@/components/ui/button";
+import { IconActionButton } from "@/components/ui/icon-action";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { UsersTabs } from "@/components/modules/users-tabs";
 import { formatDateTime } from "@/lib/format";
@@ -166,14 +167,20 @@ export function UserGroupsView({
                       {group.createdAt ? formatDateTime(group.createdAt) : "—"}
                     </TableCell>
                     <TableCell className="text-right">
-                      <button
-                        type="button"
+                      <IconActionButton
+                        label={
+                          expanded ? `Hide the members of ${group.name}` : `Show the members of ${group.name}`
+                        }
                         aria-expanded={expanded}
+                        tone="primary"
                         onClick={() => setOpenId(expanded ? null : group.id)}
-                        className="rounded px-2 py-1 text-[11.5px] font-medium text-navy transition-colors hover:bg-[#eef2f8]"
                       >
-                        {expanded ? "Hide" : "Members"}
-                      </button>
+                        {expanded ? (
+                          <ChevronDown className="h-3.5 w-3.5" aria-hidden />
+                        ) : (
+                          <ChevronRight className="h-3.5 w-3.5" aria-hidden />
+                        )}
+                      </IconActionButton>
                     </TableCell>
                   </TableRow>,
 
@@ -253,8 +260,11 @@ export function UserGroupsView({
                               <input type="hidden" name="id" value={open.id} />
                               <button
                                 type="submit"
-                                className="text-[12px] font-medium text-danger hover:underline"
+                                title={`Delete ${open.name}`}
+                                aria-label={`Delete ${open.name}`}
+                                className="inline-flex h-7 items-center gap-1.5 rounded border border-[#f2cfcf] px-2 text-[11.5px] font-medium text-danger transition-colors hover:bg-[#fdf1f1]"
                               >
+                                <Trash2 className="h-3.5 w-3.5" aria-hidden />
                                 Delete group
                               </button>
                             </form>

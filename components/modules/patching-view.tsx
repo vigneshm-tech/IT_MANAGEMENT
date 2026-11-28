@@ -5,6 +5,8 @@ import { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
   AlertTriangle,
+  BadgeCheck,
+  CalendarClock,
   CheckCircle2,
   ClipboardList,
   FileText,
@@ -14,6 +16,7 @@ import {
 } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Button, buttonClass } from "@/components/ui/button";
+import { IconActionButton, IconActionLink } from "@/components/ui/icon-action";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SearchSelect } from "@/components/ui/search-select";
 import { MultiSelect } from "@/components/ui/multi-select";
@@ -558,32 +561,36 @@ export function PatchingView({
                         )}
                       </TableCell>
                       <TableCell className="text-right">
-                        <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+                        <div className="flex flex-wrap items-center justify-end gap-1">
                           {canEdit && row.inInventory && (
-                            <button
-                              type="button"
+                            <IconActionButton
+                              label={plan ? `Reschedule ${row.name}` : `Schedule ${row.name}`}
+                              tone="primary"
                               onClick={() => setPanel({ kind: "schedule", keys: [row.key] })}
-                              className="text-[12px] font-medium text-navy hover:underline"
                             >
-                              {plan ? "Reschedule" : "Schedule"}
-                            </button>
+                              <CalendarClock className="h-3.5 w-3.5" aria-hidden />
+                            </IconActionButton>
                           )}
                           {canDecide && plan && (
-                            <button
-                              type="button"
+                            <IconActionButton
+                              label={
+                                mine === "pending"
+                                  ? `Approve the plan for ${row.name}`
+                                  : `Change the decision for ${row.name}`
+                              }
+                              tone="primary"
                               onClick={() => setPanel({ kind: "decide", planId: plan.id })}
-                              className="text-[12px] font-medium text-navy hover:underline"
                             >
-                              {mine === "pending" ? "Approve" : "Change decision"}
-                            </button>
+                              <BadgeCheck className="h-3.5 w-3.5" aria-hidden />
+                            </IconActionButton>
                           )}
                           {plan && (
-                            <Link
+                            <IconActionLink
+                              label={`Patch report for ${row.name}`}
                               href={`/modules/patching/report?plans=${plan.id}`}
-                              className="text-[12px] font-medium text-muted hover:text-navy hover:underline"
                             >
-                              Report
-                            </Link>
+                              <FileText className="h-3.5 w-3.5" aria-hidden />
+                            </IconActionLink>
                           )}
                         </div>
                       </TableCell>

@@ -139,7 +139,14 @@ export function TicketsPortalView({
       due: issue.dueDate ? formatDate(issue.dueDate) : "—",
       updated: issue.updatedOn ? formatDate(issue.updatedOn) : "—",
     },
-    actions: [{ label: "Edit", href: `/modules/tickets/redmine/${issue.id}`, tone: "primary" as const }],
+    actions: [
+      {
+        label: `Edit issue #${issue.id}`,
+        href: `/modules/tickets/redmine/${issue.id}`,
+        tone: "primary" as const,
+        icon: "edit" as const,
+      },
+    ],
   }));
 
   return (

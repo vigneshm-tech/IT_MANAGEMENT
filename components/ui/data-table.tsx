@@ -18,6 +18,7 @@ import {
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { ActionIcon, type ActionIconName } from "./action-icons";
 import {
   Table,
   TableBody,
@@ -62,6 +63,12 @@ export type TableRow = TableRowData;
 
 export type RowAction = {
   label: string;
+  /**
+   * The glyph drawn in the cell. Every row action is an icon; the label stays
+   * as the tooltip and the accessible name, so nothing is lost by not printing
+   * it in the column.
+   */
+  icon?: ActionIconName;
   /** Only needed for form-posted actions; links use `href` instead. */
   value?: string;
   tone?: "default" | "primary" | "danger";
@@ -579,15 +586,18 @@ export function DataTable({
                         <Link
                           key={action.label}
                           href={action.href}
+                          title={action.label}
+                          aria-label={action.label}
                           className={cn(
-                            "rounded px-2 py-1 text-[11.5px] font-medium transition-colors",
+                            "inline-flex h-7 items-center justify-center rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-navy/25",
+                            action.icon ? "w-7" : "px-2 text-[11.5px] font-medium",
                             action.tone === "primary" && "text-navy hover:bg-[#eef2f8]",
                             action.tone === "danger" && "text-danger hover:bg-danger-soft",
                             (!action.tone || action.tone === "default") &&
                               "text-muted hover:bg-[#eef2f8] hover:text-navy",
                           )}
                         >
-                          {action.label}
+                          {action.icon ? <ActionIcon name={action.icon} /> : action.label}
                         </Link>
                       ) : (
                         <button
@@ -596,20 +606,23 @@ export function DataTable({
                           form={`row-actions-${row.id}`}
                           name="value"
                           value={action.value}
+                          title={action.label}
+                          aria-label={action.label}
                           onClick={(event) => {
                             if (action.confirm && !window.confirm(action.confirm)) {
                               event.preventDefault();
                             }
                           }}
                           className={cn(
-                            "rounded px-2 py-1 text-[11.5px] font-medium transition-colors",
+                            "inline-flex h-7 items-center justify-center rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-navy/25",
+                            action.icon ? "w-7" : "px-2 text-[11.5px] font-medium",
                             action.tone === "primary" && "text-navy hover:bg-[#eef2f8]",
                             action.tone === "danger" && "text-danger hover:bg-danger-soft",
                             (!action.tone || action.tone === "default") &&
                               "text-muted hover:bg-[#eef2f8] hover:text-navy",
                           )}
                         >
-                          {action.label}
+                          {action.icon ? <ActionIcon name={action.icon} /> : action.label}
                         </button>
                       ),
                     )}
