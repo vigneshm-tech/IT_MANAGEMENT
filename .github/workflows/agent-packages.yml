@@ -111,7 +111,7 @@ jobs:
 
       - name: MSI
         run: |
-          wix build -d Version=${{ needs.version.outputs.version }} `
+          wix build -arch x64 -d Version=${{ needs.version.outputs.version }} `
             -o dist/TaskTornadoAgent.msi `
             packaging/windows/TaskTornadoAgent.wxs
 
@@ -129,8 +129,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: main
 
       - uses: actions/download-artifact@v4
         with:
@@ -154,19 +152,14 @@ jobs:
           files: artefacts/**
 
       # The portal's download dialog reads this file at build time, so it starts
-      # offering the installers only once they exist. Committing it here is what
-      # makes that true without anyone editing the site.
-      - name: Record the release for the portal
-        run: node .github/write-packages.mjs "${{ needs.version.outputs.version }}"
-
-      - name: Commit the manifest
+      # offering the installers only once they exist. The job prints it and keeps
+      # it as an artifact; committed by hand, it never rewrites `main` on its own.
+      - name: Manifest for the portal
         run: |
-          git config user.name "tasktornado-release"
-          git config user.email "release@tasktornado.invalid"
-          if git diff --quiet -- agent/packages.json; then
-            echo "manifest already current"
-            exit 0
-          fi
-          git add agent/packages.json
-          git commit -m "Agent packages: publish ${{ needs.version.outputs.version }}"
-          git push origin HEAD:main
+          node .github/write-packages.mjs "${{ needs.version.outputs.version }}"
+          cat agent/packages.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: portal-manifest
+          path: agent/packages.json

@@ -35,7 +35,7 @@ Depends: systemd
 Installed-Size: $(du -sk "$ROOT/usr" | cut -f1)
 Homepage: https://tasktornado.vercel.app
 Description: TaskTornado server agent
- Collects the POS billing snapshot (SQL Server and MySQL) and posts it to the
+ Collects the POS database snapshot (SQL Server and MySQL) and posts it to the
  TaskTornado portal, and reports the server's own inventory. Configure it in
  the portal under Servers -> Agents; the portal URL and API key are set once
  on the box with "tasktornado-agent ui" (http://127.0.0.1:8791).

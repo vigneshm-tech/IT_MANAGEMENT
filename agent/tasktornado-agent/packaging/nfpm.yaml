@@ -18,7 +18,7 @@ vendor: TaskTornado
 homepage: https://tasktornado.vercel.app
 license: Proprietary
 description: |
-  Collects the POS billing snapshot (SQL Server and MySQL) and posts it to the
+  Collects the POS database snapshot (SQL Server and MySQL) and posts it to the
   TaskTornado portal, and reports the server's own inventory.
   .
   Configure the databases in the portal under Servers -> Agents. The portal URL
