@@ -49,7 +49,7 @@ export default async function IisPage() {
       .filter((row) => row.active && (row.status === "stopped" || row.status === "degraded"))
       .map((row) => ({
         id: `app-${row.id}`,
-        href: `/modules/iis/applications?edit=${row.id}`,
+        href: `/modules/iis/applications/${row.id}`,
         title: row.name,
         where: row.server,
         note: row.status === "stopped" ? "Application stopped" : "Running degraded",
@@ -58,7 +58,7 @@ export default async function IisPage() {
       .filter((row) => row.active && row.status !== "online")
       .map((row) => ({
         id: `db-${row.id}`,
-        href: `/modules/iis/databases?edit=${row.id}`,
+        href: `/modules/iis/databases/${row.id}`,
         title: row.name,
         where: row.server,
         note: row.status === "offline" ? "Database offline" : "In maintenance",
@@ -67,7 +67,7 @@ export default async function IisPage() {
       .filter((row) => row.active && row.status === "online" && backupOverdue(row))
       .map((row) => ({
         id: `backup-${row.id}`,
-        href: `/modules/iis/databases?edit=${row.id}`,
+        href: `/modules/iis/databases/${row.id}`,
         title: row.name,
         where: row.server,
         note: describeBackup(row),
