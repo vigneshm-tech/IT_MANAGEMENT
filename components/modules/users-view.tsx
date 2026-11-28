@@ -16,7 +16,7 @@ import { UsersTabs } from "@/components/modules/users-tabs";
 import { UserForm } from "@/components/modules/user-form";
 import { buttonClass } from "@/components/ui/button";
 import { roleOf } from "@/lib/roles";
-import { formatClock } from "@/lib/task-window";
+import { windowLabelFor } from "@/lib/task-window";
 import type { RoleOption } from "@/lib/roles/types";
 import type { DirectoryUser } from "@/lib/users/repository";
 import type { UserGroup } from "@/lib/users/groups";
@@ -78,12 +78,10 @@ export function UsersView({
     const known = roleOf(role);
     return known.hidden ? "Unassigned" : known.label;
   };
-  /* Only a role that can open Tasks carries a window; "Office hours" is the
-   * rule everybody else in the module follows. */
+  /* A saved window wins, all-day or not; "Office hours" is what a Tasks role
+   * falls back to, and "—" is a role with no Tasks at all. */
   const windowLabel = (user: DirectoryUser): string => {
-    if (user.taskWindow) {
-      return `${formatClock(user.taskWindow.startMinute)}–${formatClock(user.taskWindow.endMinute)}`;
-    }
+    if (user.taskWindow) return windowLabelFor(user.taskWindow);
     return user.role && taskRoles.includes(user.role) ? "Office hours" : "—";
   };
   const [viewing, setViewing] = useState<DirectoryUser | null>(null);

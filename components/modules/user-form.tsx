@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import clsx from "clsx";
 import { Check, ChevronDown } from "lucide-react";
 import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { buttonClass } from "@/components/ui/button";
@@ -179,6 +180,11 @@ export function UserForm({
   const [state, formAction, pending] = useActionState(createUserAction, {});
   const [role, setRole] = useState("");
   const tasksAllowed = taskRoles.includes(role);
+  // 24 hours is a checkbox, not two magic times: ticking it disables the pair
+  // and the action stores the all-day window the guard understands.
+  const [allDay, setAllDay] = useState(false);
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
 
   useEffect(() => {
     if (state.ok) onClose();
@@ -253,42 +259,63 @@ export function UserForm({
           )}
         </Field>
 
-        {tasksAllowed && (
-          <div className="rounded-md border border-line bg-canvas px-3 py-2.5 sm:col-span-2 lg:col-span-3">
+        <div className="rounded-md border border-line bg-canvas px-3 py-2.5 sm:col-span-2 lg:col-span-3">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
             <span className="block text-[10.5px] font-medium uppercase tracking-[0.09em] text-muted">
-              Task enrolment window
+              Task module window
             </span>
-            <div className="mt-1.5 flex flex-wrap items-end gap-2">
-              <div className="w-[124px]">
-                <Field label="From" plain>
-                  <input
-                    name="taskWindowStart"
-                    type="time"
-                    step={60}
-                    aria-label="Task enrolment from"
-                    className={inputClass}
-                  />
-                </Field>
-              </div>
-              <span className="pb-2 text-[12px] text-muted">to</span>
-              <div className="w-[124px]">
-                <Field label="To" plain>
-                  <input
-                    name="taskWindowEnd"
-                    type="time"
-                    step={60}
-                    aria-label="Task enrolment to"
-                    className={inputClass}
-                  />
-                </Field>
-              </div>
-            </div>
-            <p className="mt-1.5 text-[11px] leading-relaxed text-muted">
-              This person may raise tasks only between these times. Leave both blank to
-              keep the office-hours rule (09:00–18:00 IST).
-            </p>
+            <label className="flex cursor-pointer items-center gap-1.5 text-[11.5px] text-navy-soft">
+              <input
+                type="checkbox"
+                name="taskWindowAllDay"
+                checked={allDay}
+                onChange={(event) => setAllDay(event.target.checked)}
+                className="h-3.5 w-3.5 accent-[#172c52]"
+              />
+              24 hours — never closes
+            </label>
           </div>
-        )}
+
+          <div className="mt-2 flex flex-wrap items-end gap-2">
+            <div className="w-[124px]">
+              <Field label="From" plain>
+                <input
+                  name="taskWindowStart"
+                  type="time"
+                  step={60}
+                  disabled={allDay}
+                  value={from}
+                  onChange={(event) => setFrom(event.target.value)}
+                  aria-label="Task window from"
+                  className={clsx(inputClass, allDay && "opacity-55")}
+                />
+              </Field>
+            </div>
+            <span className="pb-2 text-[12px] text-muted">to</span>
+            <div className="w-[124px]">
+              <Field label="To" plain>
+                <input
+                  name="taskWindowEnd"
+                  type="time"
+                  step={60}
+                  disabled={allDay}
+                  value={to}
+                  onChange={(event) => setTo(event.target.value)}
+                  aria-label="Task window to"
+                  className={clsx(inputClass, allDay && "opacity-55")}
+                />
+              </Field>
+            </div>
+          </div>
+
+          <p className="mt-1.5 text-[11px] leading-relaxed text-muted">
+            {allDay
+              ? "The Tasks module stays open for this person all day."
+              : "The Tasks module is open for this person only between these times — outside them it is closed."}
+            {!tasksAllowed &&
+              " This access level cannot open Tasks today; the window is kept and applies if it is given Tasks later."}
+          </p>
+        </div>
 
         <Field label="Temporary password" required hint="At least 8 characters.">
           <input

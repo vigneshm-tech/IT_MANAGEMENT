@@ -1,4 +1,4 @@
-import { Clock, ListChecks, Lock, Plus } from "lucide-react";
+import { ListChecks, Lock, Plus } from "lucide-react";
 import Link from "next/link";
 import { PageHeader } from "@/components/ui/page-header";
 import { DataTable, type Column } from "@/components/ui/data-table";
@@ -59,6 +59,34 @@ export function TasksView({
   const currentView: TaskViewId = TASK_VIEWS.some((tab) => tab.id === view)
     ? (view as TaskViewId)
     : "requested";
+
+  // The window is the module's gate, not just the New-task button: outside it
+  // the board is closed. The person can still be told exactly when it reopens,
+  // so nobody is left guessing whether the portal is broken.
+  if (!window.canCreate) {
+    return (
+      <div className="space-y-5">
+        <PageHeader title="Task Management" />
+        <div className="flex flex-col items-center gap-3 rounded-md border border-line bg-surface px-6 py-12 text-center">
+          <span className="flex h-11 w-11 items-center justify-center rounded-full bg-canvas text-muted">
+            <Lock className="h-5 w-5" aria-hidden />
+          </span>
+          <h2 className="text-[15px] font-semibold text-navy">The task module is closed right now</h2>
+          <p className="max-w-[46ch] text-[12.5px] leading-relaxed text-muted">{window.message}</p>
+          <p className="text-[12px] text-navy-soft">
+            Window {window.label} · reopens{" "}
+            {new Intl.DateTimeFormat("en-GB", {
+              timeZone: window.timeZone,
+              hour: "2-digit",
+              minute: "2-digit",
+              hourCycle: "h23",
+            }).format(new Date(window.opensAt))}{" "}
+            ({window.timeZone === "Asia/Kolkata" ? "IST" : window.timeZone})
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   const roleGroup = roleOf(user.role).group;
   const mine = (task: TaskRecord) =>
@@ -153,16 +181,6 @@ export function TasksView({
           })}
         </div>
       </PageHeader>
-
-      {window.restricted && !canCreate && (
-        <div className="flex items-start gap-3 rounded-md border border-[#ecd9b6] bg-warning-soft px-4 py-3">
-          <Clock className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden />
-          <div className="text-[12.5px] leading-relaxed text-[#7b5c1d]">
-            <span className="font-medium text-[#6a4d12]">{window.message}</span>{" "}
-            You can still pick up and close existing work outside the window.
-          </div>
-        </div>
-      )}
 
       <DataTable
         columns={COLUMNS}

@@ -4,8 +4,10 @@ import {
   assertCanCreateTask,
   clockMinutes,
   formatClock,
+  isAllDayWindow,
   taskWindowFor,
   taskWindowSettings,
+  windowLabelFor,
 } from "../lib/task-window";
 
 // Asia/Kolkata is UTC+05:30 with no DST.
@@ -142,4 +144,38 @@ test("a window that does not run forwards is refused, not corrected", () => {
   assert.equal(taskWindowSettings("09:00", "09:00"), null);
   assert.equal(taskWindowSettings("09:00", ""), null);
   assert.equal(taskWindowSettings(null, null), null);
+});
+
+// ── 24 hours ────────────────────────────────────────────────────────────────
+
+const allDay = { startMinute: 0, endMinute: 23 * 60 + 59 };
+
+test("an all-day window is how 24 hours is stored", () => {
+  assert.equal(isAllDayWindow(allDay), true);
+  assert.equal(isAllDayWindow({ startMinute: 0, endMinute: 720 }), false);
+  assert.equal(isAllDayWindow(null), false);
+  assert.equal(isAllDayWindow(undefined), false);
+});
+
+test("24 hours keeps an engineer's module open at midnight", () => {
+  // 00:00 IST and 23:30 IST — both outside office hours, both open.
+  for (const iso of ["2026-11-18T18:30:00Z", "2026-11-19T18:00:00Z"]) {
+    const window = taskWindowFor("it_engineer", at(iso), allDay);
+    assert.equal(window.canCreate, true, iso);
+    assert.equal(window.restricted, false, iso);
+    assert.equal(window.label, "24 hours");
+    assert.match(window.message, /24-hour access/);
+  }
+});
+
+test("24 hours also lifts the office-hours rule for a leadership role", () => {
+  const window = taskWindowFor("super_admin", at("2026-11-19T18:45:00Z"), allDay);
+  assert.equal(window.canCreate, true);
+  assert.equal(window.personal, true);
+});
+
+test("a window is only called 24 hours when it really is", () => {
+  assert.equal(windowLabelFor(allDay), "24 hours");
+  assert.equal(windowLabelFor({ startMinute: 540, endMinute: 1080 }), "09:00–18:00");
+  assert.equal(windowLabelFor(null), "Office hours");
 });

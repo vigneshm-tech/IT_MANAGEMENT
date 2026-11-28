@@ -103,6 +103,25 @@ export type TaskWindowSettings = {
   endMinute: number;
 };
 
+/**
+ * A window that runs the whole day — what the form's **24 hours** box stores.
+ *
+ * It is kept as a real window (00:00 → 23:59) rather than as "no window at all"
+ * because those two mean opposite things here: no window falls back to office
+ * hours, while an all-day window says this person may use the module at any
+ * hour. One row, one meaning, and nothing to migrate.
+ */
+export function isAllDayWindow(settings: TaskWindowSettings | null | undefined): boolean {
+  return settings !== null && settings !== undefined && settings.startMinute === 0 && settings.endMinute >= 23 * 60 + 59;
+}
+
+/** `24 hours`, or `07:00–13:00` — the label both the list and the form use. */
+export function windowLabelFor(settings: TaskWindowSettings | null | undefined): string {
+  if (!settings) return "Office hours";
+  if (isAllDayWindow(settings)) return "24 hours";
+  return `${formatClock(settings.startMinute)}–${formatClock(settings.endMinute)}`;
+}
+
 const CLOCK = /^(\d{1,2}):(\d{2})(?::\d{2}(?:\.\d+)?)?$/;
 
 /** `"09:30"` or `"09:30:00"` → `570`. Null for anything that is not a clock. */
@@ -182,13 +201,15 @@ export function taskWindowFor(
   const zone = zoneLabel(timeZone);
   const personal = settings !== null;
   // A personal window replaces the rule for that person, so even a role that
-  // normally raises tasks around the clock is held to it.
-  const restricted = personal || !roleOf(role).unrestrictedTaskCreation;
+  // normally raises tasks around the clock is held to it — unless the window
+  // is the all-day one, which is how "24 hours" is stored.
+  const allDay = isAllDayWindow(settings);
+  const restricted = !allDay && (personal || !roleOf(role).unrestrictedTaskCreation);
 
   const window = effectiveWindow(settings);
   const opensLabel = formatClock(window.startMinute);
   const closesLabel = formatClock(window.endMinute);
-  const label = `${opensLabel}–${closesLabel}`;
+  const label = allDay ? "24 hours" : `${opensLabel}–${closesLabel}`;
 
   const parts = zonedParts(now, timeZone);
   const localTime = `${String(parts.hour).padStart(2, "0")}:${String(parts.minute).padStart(2, "0")}`;
@@ -219,11 +240,13 @@ export function taskWindowFor(
     return {
       restricted: false,
       canCreate: true,
-      personal: false,
+      personal,
       opensAt: openToday.toISOString(),
       closesAt: closeToday.toISOString(),
       nextChangeAt: null,
-      message: "24-hour access — leads, managers and management can raise tasks any time.",
+      message: allDay
+        ? "24-hour access — this person's task window never closes."
+        : "24-hour access — leads, managers and management can raise tasks any time.",
       label,
       localTime,
       timeZone,
