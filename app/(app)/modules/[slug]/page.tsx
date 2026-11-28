@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { headers } from "next/headers";
 import { AccessDenied } from "@/components/modules/access-denied";
+import { AgentsView } from "@/components/modules/agents-view";
 import { ApprovalsView } from "@/components/modules/approvals-view";
 import { ClientsView } from "@/components/modules/clients-view";
 import { MastersView } from "@/components/modules/masters-view";
@@ -36,6 +38,8 @@ import {
   listTickets,
 } from "@/lib/records/repository";
 import { listTasks } from "@/lib/tasks/repository";
+import { listAgents, listLatestReports } from "@/lib/agents/store";
+import { originFrom } from "@/lib/mcp/origin";
 import { taskWindowFor } from "@/lib/task-window";
 import { taskWindowSettingsFor } from "@/lib/users/task-window";
 
@@ -122,10 +126,28 @@ export default async function ModulePage({ params, searchParams }: PageProps) {
     }
 
     case "servers": {
-      const [{ view, page }, inventory] = await Promise.all([
-        searchParams,
-        loadServersInventory(user.id),
-      ]);
+      const { view, page } = await searchParams;
+
+      // Agents is its own screen: it does not need the Action1 snapshot, and
+      // loading it would add a slow call to a page about something else.
+      if (view === "agents") {
+        const [{ agents, error }, requestHeaders] = await Promise.all([
+          listAgents(),
+          headers(),
+        ]);
+        const latest = await listLatestReports(agents.map((agent) => agent.id));
+        return (
+          <AgentsView
+            agents={agents}
+            latest={latest}
+            error={error}
+            canManage={can(user.role, "servers", "admin")}
+            portalUrl={originFrom(requestHeaders)}
+          />
+        );
+      }
+
+      const inventory = await loadServersInventory(user.id);
       return (
         <ServersView
           user={user}

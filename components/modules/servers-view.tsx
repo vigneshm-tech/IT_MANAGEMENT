@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AlertTriangle, Clock, RefreshCw, Server } from "lucide-react";
+import { Activity, AlertTriangle, Clock, RefreshCw, Server } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StatusPill } from "@/components/ui/status-pill";
@@ -200,7 +200,18 @@ export function ServersView({
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Servers" actions={canConfigure ? refresh : undefined}>
+      <PageHeader
+        title="Servers"
+        actions={
+          <div className="flex items-center gap-2">
+            <Link href="/modules/servers?view=agents" className={buttonClass({ variant: "secondary", size: "sm" })}>
+              <Activity className="h-3.5 w-3.5" aria-hidden />
+              Agents
+            </Link>
+            {canConfigure ? refresh : null}
+          </div>
+        }
+      >
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pb-4 text-[11.5px]">
           <span className="inline-flex items-center gap-1.5 text-muted">
             <Clock className="h-3.5 w-3.5" aria-hidden />

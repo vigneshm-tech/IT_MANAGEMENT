@@ -2,6 +2,14 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  /**
+   * The agent download reads `agent/TaskTornadoAgent.ps1` at request time, so
+   * the file has to travel with the function. Without this the route works
+   * locally and 404s on Vercel.
+   */
+  outputFileTracingIncludes: {
+    "/api/agent/script": ["./agent/**"],
+  },
   poweredByHeader: false,
   // The sandbox preview serves the app from *.e2b.app over HTTPS.
   allowedDevOrigins: ["*.e2b.app", "localhost:3000", "127.0.0.1:3000"],

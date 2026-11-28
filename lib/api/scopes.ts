@@ -18,6 +18,7 @@ export type ApiScope =
   | "tasks:read"
   | "clients:read"
   | "servers:read"
+  | "agents:write"
   | "approvals:read"
   | "iis:read"
   | "iis:write";
@@ -73,6 +74,18 @@ export const API_SCOPES: ApiScopeDefinition[] = [
     summary: "Read servers",
     module: "servers",
     capability: "view",
+  },
+  {
+    /**
+     * What the PowerShell service on a server presents. It only reports:
+     * `admin` on Servers is who may decide the intervals and switch an agent
+     * off, so the key that lets a box talk cannot also widen what it says.
+     */
+    id: "agents:write",
+    label: "Report as a server agent",
+    summary: "Register a server agent and post its collection — IT manager and super admin only",
+    module: "servers",
+    capability: "admin",
   },
   {
     /**

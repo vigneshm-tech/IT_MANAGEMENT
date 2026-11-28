@@ -70,6 +70,23 @@ function zonedTimeToUtc(
   return instant;
 }
 
+/**
+ * Wall-clock time of day in `timeZone` → the matching UTC instant.
+ *
+ * Exported because the agent scheduler reasons about the same kind of window
+ * (collect between 07:00 and 13:00, say) and must not grow a second, subtly
+ * different copy of this arithmetic.
+ */
+export function wallClockToUtc(
+  year: number,
+  month: number,
+  day: number,
+  minuteOfDay: number,
+  timeZone: string,
+): Date {
+  return zonedTimeToUtc(year, month, day, minuteOfDay, timeZone);
+}
+
 /* -------------------------------------------------------------------------- */
 /*  Per-user enrolment windows                                                */
 /* -------------------------------------------------------------------------- */
