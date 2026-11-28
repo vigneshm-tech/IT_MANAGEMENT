@@ -26,6 +26,29 @@ export type ChartTrend = {
   series: ChartSeries[];
 };
 
+/**
+ * One card on the overview.
+ *
+ * The page builds a list of these and the client draws them, which keeps the
+ * permission logic where the data is read: a card only exists if the role could
+ * open the module it counts.
+ */
+export type ChartCard = {
+  id: string;
+  kind: "donut" | "bars";
+  title: string;
+  subtitle: string;
+  /** The number in the corner — a total, a sum, anything worth stating once. */
+  action?: string;
+  slices: ChartSlice[];
+};
+
+export type ChartSection = {
+  id: string;
+  title: string;
+  cards: ChartCard[];
+};
+
 /** Navy, gold and the slate in between — the same palette the rest of the app uses. */
 export const CHART_COLORS = {
   navy: "#172c52",
@@ -112,6 +135,72 @@ export function countSlices<T>(
       color: entry.color,
     }))
     .filter((slice) => slice.value > 0);
+}
+
+/**
+ * Count values into fixed buckets — ages, days-until, expiry windows.
+ *
+ * A value the buckets do not claim falls into `fallback` when one is given,
+ * because "no due date" and "certificate not mapped" are answers too, not noise
+ * to be dropped.
+ */
+export function bucketSlices(
+  values: (number | null | undefined)[],
+  buckets: { id: string; label: string; color: string; test: (value: number) => boolean }[],
+  fallback?: { id: string; label: string; color: string },
+): ChartSlice[] {
+  const counts = new Map<string, number>(buckets.map((bucket) => [bucket.id, 0]));
+  let leftovers = 0;
+
+  for (const value of values) {
+    if (value === null || value === undefined || Number.isNaN(value)) {
+      leftovers += 1;
+      continue;
+    }
+    const bucket = buckets.find((entry) => entry.test(value));
+    if (bucket) {
+      counts.set(bucket.id, (counts.get(bucket.id) ?? 0) + 1);
+    } else {
+      leftovers += 1;
+    }
+  }
+
+  const slices: ChartSlice[] = buckets
+    .map((bucket) => ({
+      id: bucket.id,
+      label: bucket.label,
+      value: counts.get(bucket.id) ?? 0,
+      color: bucket.color,
+    }))
+    .filter((slice) => slice.value > 0);
+
+  if (fallback && leftovers > 0) {
+    slices.push({ id: fallback.id, label: fallback.label, value: leftovers, color: fallback.color });
+  }
+
+  return slices;
+}
+
+/** Sum amounts per currency, largest first — "what is at stake", not a count. */
+export function sumByCurrency(
+  rows: { amount: number; currency: string }[],
+  colors: string[] = [CHART_COLORS.navy, CHART_COLORS.gold, CHART_COLORS.teal, CHART_COLORS.slate],
+): ChartSlice[] {
+  const totals = new Map<string, number>();
+  for (const row of rows) {
+    const amount = Number(row.amount);
+    if (!Number.isFinite(amount)) continue;
+    const currency = (row.currency || "INR").toUpperCase();
+    totals.set(currency, (totals.get(currency) ?? 0) + amount);
+  }
+  return [...totals.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .map(([currency, total], index) => ({
+      id: currency,
+      label: currency,
+      value: Math.round(total),
+      color: colors[index % colors.length],
+    }));
 }
 
 /** Top `limit` groups by size, largest first, for a category bar chart. */

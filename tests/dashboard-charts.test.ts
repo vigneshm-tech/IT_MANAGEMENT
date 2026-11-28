@@ -2,10 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   axisLabel,
+  bucketSlices,
+  CHART_COLORS,
   countSlices,
   dailyCounts,
   dayKey,
   lastDays,
+  sumByCurrency,
   topSlices,
 } from "../lib/dashboard/charts";
 
@@ -75,4 +78,58 @@ test("the busiest categories win, ties broken by name", () => {
 test("axis labels are short and readable", () => {
   assert.equal(axisLabel("2026-11-09"), "9 Nov");
   assert.equal(axisLabel("2026-11-19"), "19 Nov");
+});
+
+test("buckets claim the values they name and collect the rest", () => {
+  const buckets = [
+    { id: "fresh", label: "0–7 days", color: "#1", test: (value: number) => value <= 7 },
+    { id: "soon", label: "8–30 days", color: "#2", test: (value: number) => value <= 30 },
+  ];
+  const slices = bucketSlices([0, 3, 7, 8, 30, 31, null, undefined, Number.NaN], buckets, {
+    id: "unmapped",
+    label: "Not mapped",
+    color: "#3",
+  });
+  assert.deepEqual(
+    slices.map((slice) => [slice.id, slice.value]),
+    [
+      ["fresh", 3],
+      ["soon", 2],
+      ["unmapped", 4],
+    ],
+  );
+});
+
+test("empty buckets are dropped and the fallback only appears when needed", () => {
+  const buckets = [
+    { id: "old", label: "Overdue", color: "#1", test: (value: number) => value < 0 },
+    { id: "today", label: "Due today", color: "#2", test: (value: number) => value === 0 },
+  ];
+  assert.deepEqual(
+    bucketSlices([0, 0], buckets, { id: "none", label: "No due date", color: "#3" }).map(
+      (slice) => slice.id,
+    ),
+    ["today"],
+  );
+  assert.deepEqual(bucketSlices([], buckets), []);
+});
+
+test("money is summed per currency with the largest first", () => {
+  const slices = sumByCurrency([
+    { amount: 1_200, currency: "INR" },
+    { amount: 900, currency: "usd" },
+    { amount: 800, currency: "INR" },
+    { amount: 100, currency: "" },
+    { amount: Number.NaN, currency: "INR" },
+  ]);
+  assert.deepEqual(
+    slices.map((slice) => [slice.id, slice.value]),
+    [
+      ["INR", 2_100],
+      ["USD", 900],
+    ],
+  );
+  assert.equal(slices[0].color, CHART_COLORS.navy);
+  assert.equal(slices[1].color, CHART_COLORS.gold);
+  assert.deepEqual(sumByCurrency([]), []);
 });
