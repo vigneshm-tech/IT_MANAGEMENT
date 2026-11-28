@@ -110,7 +110,7 @@ function InstallCard({ portalUrl }: { portalUrl: string }) {
       <div className="space-y-3 px-4 py-3">
         <ol className="list-inside list-decimal space-y-1 text-[12.5px] leading-relaxed text-body">
           <li>
-            Settings → API keys: create a key with{" "}
+            Settings → Security → API keys: create a key with{" "}
             <span className="font-medium text-navy">Report as a server agent</span> and copy it
             once.
           </li>
@@ -136,7 +136,7 @@ function InstallCard({ portalUrl }: { portalUrl: string }) {
             {copied ? <Check className="h-3.5 w-3.5" aria-hidden /> : <Copy className="h-3.5 w-3.5" aria-hidden />}
             {copied ? "Copied" : "Copy command"}
           </button>
-          <Link href="/modules/settings/integrations" className={buttonClass({ variant: "ghost", size: "sm" })}>
+          <Link href="/modules/settings/security" className={buttonClass({ variant: "ghost", size: "sm" })}>
             Open API keys
           </Link>
         </div>
