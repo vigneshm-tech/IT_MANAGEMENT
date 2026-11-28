@@ -32,7 +32,6 @@ import {
   canIngestIis,
   parseAutomationPayload,
 } from "../lib/iis/automation";
-import { COLLECTOR_FILE_NAME, collectorScript } from "../lib/iis/collector";
 import {
   EMPTY_FILTERS,
   applicationFilterQuery,
@@ -413,54 +412,6 @@ test("only the IT manager and the platform owner may push the register", () => {
   assert.equal(canIngestIis("it_engineer"), false);
   assert.equal(canIngestIis("l2_support_manager"), false);
   assert.equal(canIngestIis("management"), false);
-});
-
-test("the collector script carries the URL, the key and the eight reads", () => {
-  const script = collectorScript({
-    apiUrl: "https://tasktornado.vercel.app/api/v1/iis/applications",
-    serverHostName: "WEB01",
-  });
-
-  assert.ok(script.includes("https://tasktornado.vercel.app/api/v1/iis/applications"));
-  assert.ok(script.includes("Import-Module WebAdministration"));
-  assert.ok(script.includes("$ServerHostName = 'WEB01'"));
-  // No key typed means the parameter is required rather than empty.
-  assert.ok(script.includes("[Parameter(Mandatory = $true)]"));
-  assert.ok(script.includes("directoryBrowsing"));
-  assert.ok(script.includes(COLLECTOR_FILE_NAME));
-  // Without a host name the script reads the machine's own.
-  assert.ok(collectorScript({}).includes("$env:COMPUTERNAME"));
-  // A template literal that leaks an interpolation looks like this.
-  assert.equal(script.includes("${"), false);
-
-  const withKey = collectorScript({ apiKey: "tt_demo_key" });
-  assert.ok(withKey.includes("[string]$ApiKey = 'tt_demo_key'"));
-  assert.equal(withKey.includes("[Parameter(Mandatory = $true)]"), false);
-  // A quote in a host name must not end the PowerShell string early.
-  const quoted = collectorScript({ serverHostName: "WEB'01" });
-  assert.ok(quoted.includes("$ServerHostName = 'WEB''01'"));
-});
-
-test("the collector reports sites, resolves certificates and posts in batches", () => {
-  const script = collectorScript({});
-
-  // Virtual directories are opt-in: a register of 421 rows for nine sites is not one.
-  assert.ok(script.includes("if ($IncludeApplications)"));
-  // The switch reaches the loop rather than only the help text.
-  assert.ok(script.split("if ($IncludeApplications)").length - 1 === 1);
-
-  // SSL means the certificate, read from IIS and HTTP.sys.
-  assert.ok(script.includes("netsh http show sslcert"));
-  assert.ok(script.includes("Certificate Hash"));
-  assert.ok(script.includes("sslCertificate"));
-  assert.ok(script.includes("sslExpiresAt"));
-
-  // A big server posts in slices, and can write the JSON out for a manual send.
-  assert.ok(script.includes("$BatchSize"));
-  assert.ok(script.includes("$DumpPath"));
-  assert.ok(script.includes("Invoke-RestMethod"));
-  // The old client made TLS 1.0 the default on some hosts.
-  assert.ok(script.includes("Tls12"));
 });
 
 test("ingesting twice updates instead of duplicating, and keeps the owner", async () => {

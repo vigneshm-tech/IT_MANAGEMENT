@@ -15,6 +15,11 @@ import {
   Trash2,
 } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
+import {
+  AGENT_TARGETS,
+  agentInstallCommand,
+  type AgentPlatform,
+} from "@/lib/agents/targets";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Dialog } from "@/components/ui/dialog";
 import { buttonClass } from "@/components/ui/button";
@@ -88,16 +93,14 @@ function Pill({ tone, children }: { tone: AgentFreshness; children: React.ReactN
 
 function InstallCard({ portalUrl }: { portalUrl: string }) {
   const [copied, setCopied] = useState(false);
-  const command = useMemo(
-    () =>
-      [
-        `$dir = 'C:\\ProgramData\\TaskTornado'`,
-        `New-Item -ItemType Directory -Force -Path $dir | Out-Null`,
-        `Invoke-WebRequest '${portalUrl}/api/agent/script' -OutFile "$dir\\TaskTornadoAgent.ps1"`,
-        `& "$dir\\TaskTornadoAgent.ps1" -Install -Portal '${portalUrl}' -Key '<your tt_ key>'`,
-      ].join("\n"),
-    [portalUrl],
-  );
+  // Windows stays the default because most fleets are Windows; the Linux agent
+  // is the same protocol and the same one-command install.
+  const [platform, setPlatform] = useState<AgentPlatform>("windows");
+  const command = useMemo(() => {
+    const target =
+      AGENT_TARGETS.find((item) => item.os === platform && item.arch === "amd64") ?? AGENT_TARGETS[0];
+    return agentInstallCommand(target, portalUrl);
+  }, [platform, portalUrl]);
 
   return (
     <div className="border border-line bg-surface">
@@ -114,12 +117,31 @@ function InstallCard({ portalUrl }: { portalUrl: string }) {
             <span className="font-medium text-navy">Report as a server agent</span> and copy it
             once.
           </li>
-          <li>Run the block below in an elevated PowerShell window on the server.</li>
+          <li>
+            Run the block below on the server —{" "}
+            {platform === "windows" ? "an elevated PowerShell window" : "any shell, with sudo"}.
+          </li>
           <li>
             The box appears here within a minute; every later interval change is made on this
             page, never on the server.
           </li>
         </ol>
+        <div className="flex items-center gap-1.5">
+          {(["windows", "linux"] as AgentPlatform[]).map((value) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => setPlatform(value)}
+              aria-pressed={platform === value}
+              className={buttonClass({
+                variant: platform === value ? "primary" : "secondary",
+                size: "sm",
+              })}
+            >
+              {value === "windows" ? "Windows (x64 / ARM64)" : "Linux (amd64 / arm64)"}
+            </button>
+          ))}
+        </div>
         <pre className="overflow-x-auto rounded bg-canvas p-3 text-[11.5px] leading-relaxed text-navy">
           {command}
         </pre>

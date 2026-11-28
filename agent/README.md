@@ -1,6 +1,7 @@
 # TaskTornado server agent
 
-One PowerShell script, installed as a Windows service, per server. It checks in
+One script per server — PowerShell on Windows, POSIX shell on Linux — installed
+as a **service** (a Windows service, or a systemd unit). It checks in
 with the portal at an interval **the portal decides**, posts what it collected,
 and follows whatever the reply says next.
 
@@ -37,6 +38,38 @@ Invoke-WebRequest 'https://<portal>/api/agent/script' -OutFile "$dir\TaskTornado
 
 The service (`TaskTornadoAgent`) starts immediately and the first collection
 arrives in `Servers → Agents` within a minute.
+
+## Install on Linux
+
+The same protocol, the same one-command install, on **amd64** and **arm64**. The
+only requirement on the box is `python3` (standard library only — nothing is
+installed from a package index) and systemd.
+
+```sh
+curl -fsSL 'https://<portal>/api/agent/script?os=linux&arch=amd64' -o /tmp/TaskTornadoAgent.sh
+sudo sh /tmp/TaskTornadoAgent.sh --install --portal 'https://<portal>' --key 'tt_xxx'
+```
+
+`arch=arm64` on an ARM box (a Graviton instance, a Raspberry Pi, an Ampere VM).
+The script writes its configuration to `/etc/tasktornado/agent.json` (mode 600,
+root only), keeps state and its offline queue under `/var/lib/tasktornado`, and
+installs `tasktornado-agent.service`.
+
+| Command | What it does |
+|---|---|
+| `--install --portal <url> --key <tt_…>` | Write the config, install and start the unit |
+| `--status` | Service state plus the last report's time and outcome |
+| `--once` | One collection, printed — the equivalent of `-RunOnce` |
+| `--uninstall` | Stop and remove the unit; leaves the config in place |
+
+```sh
+journalctl -u tasktornado-agent -f     # logs
+sudo sh /tmp/TaskTornadoAgent.sh --status
+```
+
+A box that cannot reach the portal does not lose its work: reports are queued
+under `/var/lib/tasktornado/queue` and delivered on the next successful
+check-in, exactly as the Windows agent does.
 
 ### Trial without installing
 

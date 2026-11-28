@@ -5,7 +5,6 @@ import {
   Bell,
   ChevronDown,
   LogOut,
-  Search,
   Settings as SettingsIcon,
   UserRound,
   Volume2,
@@ -15,7 +14,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import clsx from "clsx";
-import { ModuleGlyph } from "@/components/module-glyph";
+import { AgentDownloadButton } from "@/components/nav/agent-download";
+import { HeaderSearch } from "@/components/nav/header-search";
 import { createChime, type Chime } from "@/lib/notify/chime";
 import { Wordmark } from "@/components/brand";
 import { logoutAction } from "@/lib/auth/actions";
@@ -82,7 +82,6 @@ export function TopNav({
   const router = useRouter();
   const shellRef = useRef<HTMLDivElement>(null);
 
-  const [searchOpen, setSearchOpen] = useState(false);
   const [userOpen, setUserOpen] = useState(false);
   const [bellOpen, setBellOpen] = useState(false);
 
@@ -238,10 +237,6 @@ export function TopNav({
     }
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") closeAll();
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
-        event.preventDefault();
-        setSearchOpen((open) => !open);
-      }
     }
     document.addEventListener("mousedown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
@@ -257,7 +252,7 @@ export function TopNav({
         className="sticky top-0 z-50 w-full border-b border-line bg-surface"
         data-print="hide"
       >
-        <div className="flex h-16 w-full items-center justify-between gap-3 px-4 sm:px-6 lg:px-8 xl:px-10">
+        <div className="flex h-16 w-full items-center gap-3 px-4 sm:px-6 lg:px-8 xl:px-10">
           <Link
             href="/modules"
             aria-label="TaskTornado — all modules"
@@ -266,19 +261,15 @@ export function TopNav({
             <Wordmark height={21} priority />
           </Link>
 
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => setSearchOpen(true)}
-              className="flex h-9 items-center gap-2 rounded-md border border-transparent px-2 text-muted transition hover:border-line hover:bg-[#f5f7fb] hover:text-navy"
-              aria-label="Search pages"
-            >
-              <Search className="h-4 w-4" aria-hidden />
-              <span className="hidden text-[12px] xl:inline">Search</span>
-              <kbd className="hidden rounded border border-line bg-[#f5f7fb] px-1.5 py-0.5 font-sans text-[10px] text-muted xl:inline">
-                ⌘K
-              </kbd>
-            </button>
+          {/* The search sits in the middle of the header, between the wordmark
+              and the account cluster, so it is the first thing the eye lands on
+              after the brand — and it takes the space the header already had. */}
+          <div className="flex min-w-0 flex-1 justify-end md:justify-center">
+            <HeaderSearch groups={groups} />
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1">
+            <AgentDownloadButton />
 
             <div className="relative">
               <button
@@ -458,143 +449,6 @@ export function TopNav({
           </div>
         </div>
       </header>
-
-      <CommandPalette
-        open={searchOpen}
-        onClose={() => setSearchOpen(false)}
-        groups={groups}
-        onNavigate={(href) => {
-          setSearchOpen(false);
-          router.push(href);
-        }}
-      />
-    </div>
-  );
-}
-
-function CommandPalette({
-  open,
-  onClose,
-  groups,
-  onNavigate,
-}: {
-  open: boolean;
-  onClose: () => void;
-  groups: NavGroup[];
-  onNavigate: (href: string) => void;
-}) {
-  const [query, setQuery] = useState("");
-  const [cursor, setCursor] = useState(0);
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  const results = useMemo(() => {
-    const all = [
-      {
-        id: "all-modules",
-        title: "All modules",
-        href: "/modules",
-        summary: "Every workspace on one grid",
-        icon: "LayoutDashboard",
-        groupLabel: "Workspace",
-      },
-      ...groups.flatMap((group) =>
-        group.modules.map((module) => ({ ...module, groupLabel: group.label })),
-      ),
-    ];
-    const q = query.trim().toLowerCase();
-    if (!q) return all;
-    return all.filter(
-      (module) =>
-        module.title.toLowerCase().includes(q) ||
-        module.summary.toLowerCase().includes(q) ||
-        module.groupLabel.toLowerCase().includes(q),
-    );
-  }, [groups, query]);
-
-  useEffect(() => {
-    if (open) {
-      setQuery("");
-      setCursor(0);
-      window.setTimeout(() => inputRef.current?.focus(), 40);
-    }
-  }, [open]);
-
-  useEffect(() => {
-    setCursor(0);
-  }, [query]);
-
-  if (!open) return null;
-
-  return (
-    <div className="fixed inset-0 z-[90] flex items-start justify-center p-4 pt-[12vh]">
-      <div
-        className="fixed inset-0 bg-[#0f2142]/35 backdrop-blur-[2px]"
-        onClick={onClose}
-        aria-hidden
-      />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Search"
-        className="relative w-full max-w-[560px] overflow-hidden rounded-lg border border-line bg-surface shadow-[0_24px_60px_-24px_rgba(23,44,82,0.4)]"
-      >
-        <div className="flex items-center gap-2.5 border-b border-line px-4">
-          <Search className="h-4 w-4 text-muted" aria-hidden />
-          <input
-            ref={inputRef}
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "ArrowDown") {
-                event.preventDefault();
-                setCursor((c) => Math.min(results.length - 1, c + 1));
-              } else if (event.key === "ArrowUp") {
-                event.preventDefault();
-                setCursor((c) => Math.max(0, c - 1));
-              } else if (event.key === "Enter" && results[cursor]) {
-                event.preventDefault();
-                onNavigate(results[cursor].href);
-              }
-            }}
-            placeholder="Search pages"
-            aria-label="Search pages"
-            className="h-12 flex-1 bg-transparent text-[13.5px] text-navy outline-none placeholder:text-[#9aa5b8]"
-          />
-          <kbd className="rounded border border-line bg-[#f5f7fb] px-1.5 py-0.5 text-[10px] text-muted">
-            ESC
-          </kbd>
-        </div>
-
-        <ul className="max-h-[340px] overflow-y-auto py-1.5">
-          {results.length === 0 && (
-            <li className="px-4 py-6 text-center text-[12.5px] text-muted">
-              No pages match “{query}”.
-            </li>
-          )}
-          {results.map((module, index) => (
-            <li key={module.id}>
-              <button
-                type="button"
-                onMouseEnter={() => setCursor(index)}
-                onClick={() => onNavigate(module.href)}
-                className={clsx(
-                  "flex w-full items-center gap-3 px-4 py-2.5 text-left transition",
-                  index === cursor ? "bg-[#f7f4ec]" : "hover:bg-[#f5f7fb]",
-                )}
-              >
-                <ModuleGlyph name={module.icon} className="h-4 w-4 text-navy-soft" />
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[13px] font-medium text-navy">{module.title}</span>
-                  <span className="block truncate text-[11.5px] text-muted">{module.summary}</span>
-                </span>
-                <span className="text-[10.5px] uppercase tracking-wide text-muted">
-                  {module.groupLabel}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      </div>
     </div>
   );
 }

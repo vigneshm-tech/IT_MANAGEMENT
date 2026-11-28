@@ -196,6 +196,10 @@ function Get-InventoryPart {
     return [pscustomobject]@{
         hostname      = $env:COMPUTERNAME
         domain        = $cs.Domain
+        platform      = 'windows'
+        # AMD64 / ARM64 as the running process sees it, so an ARM box on an
+        # x64-emulated PowerShell is still reported honestly.
+        arch          = $(if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE })
         osName        = $os.Caption
         osVersion     = $os.Version
         osBuild       = $os.BuildNumber
@@ -406,6 +410,8 @@ function New-ReportBody {
 
     $summary = [ordered]@{
         hostname         = $inventory.hostname
+        platform         = 'windows'
+        arch             = $inventory.arch
         osName           = $inventory.osName
         osVersion        = $inventory.osVersion
         uptimeHours      = $inventory.uptimeHours

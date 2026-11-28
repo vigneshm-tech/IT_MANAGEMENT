@@ -4,14 +4,12 @@ import { CheckCircle2, Globe, Plus, X } from "lucide-react";
 import { AccessDenied } from "@/components/modules/access-denied";
 import { IisApplicationsTable } from "@/components/modules/iis-applications-table";
 import { IisApplicationFilters } from "@/components/modules/iis-filters";
-import { IisCollectorPanel } from "@/components/modules/iis-collector";
 import { IisTabs } from "@/components/modules/iis-tabs";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { buttonClass } from "@/components/ui/button";
 import { can, canAccessModule, canAccessPage, visiblePageIds } from "@/lib/access";
 import { requireUser } from "@/lib/auth";
-import { canIngestIis } from "@/lib/iis/automation";
 import {
   applicationFilterQuery,
   filterApplications,
@@ -65,7 +63,6 @@ export default async function IisApplicationsPage({
       <PageHeader title="IIS Application">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 pb-4">
           <IisTabs active="applications" visible={visiblePageIds(user.role, "iis")} />
-          <IisCollectorPanel canIngest={canIngestIis(user.role)} />
           {canEdit && (
             <Link href="/modules/iis/applications/new" className={buttonClass({ size: "sm" })}>
               <Plus className="h-3.5 w-3.5" aria-hidden />
@@ -119,7 +116,7 @@ export default async function IisApplicationsPage({
           title="No applications yet"
           description={
             canEdit
-              ? "Add the IIS sites this team answers for, or run the collection script on the server and let it fill the register."
+              ? "Add the IIS sites this team answers for — the server agent keeps them current."
               : "IT maintains this register."
           }
         />
