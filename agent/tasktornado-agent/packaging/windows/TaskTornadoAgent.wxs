@@ -22,7 +22,7 @@
   The agent is renamed on install to TaskTornadoAgent.exe because WinSW's XML
   names the process it starts; the release asset keeps its own name.
 
-  Built in CI (dotnet tool install --global wix; wix build -arch x64 ...).
+  Built in CI: the wix global tool, pinned to v5, then `wix build -arch x64`.
   Not built on a Linux box: WiX is Windows-only.
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
