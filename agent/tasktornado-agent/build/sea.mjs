@@ -22,16 +22,15 @@ execFileSync(process.execPath, ["--experimental-sea-config", join(root, "build",
 
 copyFileSync(process.execPath, target);
 
-const postject = join(
-  root,
-  "node_modules",
-  ".bin",
-  process.platform === "win32" ? "postject.cmd" : "postject",
-);
-
+/**
+ * postject is run through `node` rather than its `.bin` shim: on Windows that
+ * shim is a `.cmd`, and Node 20 refuses to spawn a `.cmd` without a shell —
+ * `spawn EINVAL`, which is what the first Windows build failed with.
+ */
 execFileSync(
-  postject,
+  process.execPath,
   [
+    join(root, "node_modules", "postject", "dist", "cli.js"),
     target,
     "NODE_SEA_BLOB",
     join(root, "dist", "sea-prep.blob"),
