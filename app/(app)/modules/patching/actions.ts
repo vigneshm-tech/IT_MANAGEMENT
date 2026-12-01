@@ -26,6 +26,34 @@ import {
 export type ScheduleState = FormState & { scheduled?: number };
 
 /**
+ * What to tell the person when the save fails.
+ *
+ * The database raises its own refusals in sentences ("Only the plan creator, its
+ * handler or leadership can change this plan."), and those are worth showing.
+ * Everything else — a duplicate key, a timeout, a dropped connection — is not:
+ * it used to become "Please try again", which is exactly what someone does, for
+ * as long as it takes them to give up. So a rule we wrote is quoted, and a fault
+ * we cannot explain is logged and apologised for.
+ */
+const RULE_CODES = new Set(["42501", "22023"]);
+
+function saveFailure(error: unknown): string {
+  if (error && typeof error === "object") {
+    const { code, message } = error as { code?: unknown; message?: unknown };
+    if (
+      typeof code === "string" &&
+      RULE_CODES.has(code) &&
+      typeof message === "string" &&
+      message.length > 0 &&
+      message.length <= 180
+    ) {
+      return message;
+    }
+  }
+  return "The plan could not be saved. Please try again.";
+}
+
+/**
  * Schedules the selected endpoints in one go: the same date, the same IT
  * handler, the same approvers. Approval requests go to the named people, who
  * decide from the register.
@@ -87,7 +115,7 @@ export async function schedulePatchPlansAction(
     };
   } catch (error) {
     console.error("[patching] schedule failed", error);
-    return { error: "The plan could not be saved. Please try again." };
+    return { error: saveFailure(error) };
   }
 }
 

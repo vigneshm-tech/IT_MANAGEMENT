@@ -3997,90 +3997,49 @@ export async function savePatchSchedules(
     return saved;
   }
 
+  // One call per endpoint, and each call is one transaction on the database
+  // side. The previous shape — update the plan, delete its approvers, insert the
+  // new ones — could not succeed for the very people who reschedule most: the
+  // delete policy is leadership-only, so an IT engineer's delete matched nothing,
+  // returned no error, and the insert that followed collided with the primary key
+  // it was meant to replace. `save_patch_schedule` (migration 0055) does the whole
+  // save under one authorisation check, so there is no half-saved plan and no
+  // ordering to get wrong.
   const supabase = await createSupabaseServerClient();
   const saved: PatchScheduleRecord[] = [];
 
   for (const endpoint of input.endpoints) {
-    const { data: existingRows, error: findError } = await supabase
-      .from("patch_schedules")
-      .select("id")
-      .eq("endpoint_id", endpoint.id)
-      .limit(1);
-    if (findError) throw findError;
-
-    const values = {
-      endpoint_id: endpoint.id,
-      endpoint_name: endpoint.name,
-      missing_count: endpoint.missing,
-      other_count: endpoint.other,
-      planned_date: input.plannedDate,
-      handler_id: input.handlerId || null,
-      handler_name: input.handlerName,
-      outcome: "pending",
-      outcome_by_name: "",
-      outcome_at: null,
-      note: input.note,
-    };
-
-    let scheduleId = s((existingRows?.[0] as Record<string, unknown> | undefined)?.id);
-
-    if (scheduleId) {
-      const { error } = await supabase
-        .from("patch_schedules")
-        .update(values)
-        .eq("id", scheduleId);
-      if (error) throw error;
-
-      const { error: clearError } = await supabase
-        .from("patch_schedule_approvers")
-        .delete()
-        .eq("schedule_id", scheduleId);
-      if (clearError) throw clearError;
-    } else {
-      const { data: inserted, error } = await supabase
-        .from("patch_schedules")
-        .insert({ ...values, created_by: user.id, created_by_name: user.name })
-        .select("id")
-        .single();
-      if (error || !inserted) throw error ?? new Error("Schedule insert failed");
-      scheduleId = s((inserted as Record<string, unknown>).id);
-    }
-
-    const { error: approverError } = await supabase.from("patch_schedule_approvers").insert(
-      input.approvers.map((approver) => ({
-        schedule_id: scheduleId,
-        approver_id: approver.id,
-        approver_name: approver.name,
-      })),
-    );
-    if (approverError) throw approverError;
-
-    saved.push({
-      id: scheduleId,
-      endpointId: endpoint.id,
-      endpointName: endpoint.name,
-      missingCount: endpoint.missing,
-      otherCount: endpoint.other,
-      plannedDate: input.plannedDate,
-      handlerId: input.handlerId,
-      handlerName: input.handlerName,
-      approvers: input.approvers.map((approver) => ({
-        approverId: approver.id,
-        approverName: approver.name,
-        status: "pending",
-        verificationName: "",
-        note: "",
-        decidedAt: null,
-      })),
-      outcome: "pending",
-      outcomeByName: "",
-      outcomeAt: null,
-      note: input.note,
-      createdByName: user.name,
-      createdById: user.id,
-      createdAt: now,
-      updatedAt: now,
+    const { data, error } = await supabase.rpc("save_patch_schedule", {
+      p_endpoint_id: endpoint.id,
+      p_endpoint_name: endpoint.name,
+      p_missing_count: endpoint.missing,
+      p_other_count: endpoint.other,
+      p_planned_date: input.plannedDate,
+      p_handler_id: input.handlerId || null,
+      p_handler_name: input.handlerName,
+      p_note: input.note,
+      p_created_by_name: user.name,
+      p_approvers: input.approvers.map((approver) => ({ id: approver.id, name: approver.name })),
     });
+    if (error) throw error;
+
+    const rows = (Array.isArray(data) ? data : [data]) as (Record<string, unknown> | null)[];
+    const row = rows.find((candidate): candidate is Record<string, unknown> => Boolean(candidate));
+    if (!row) throw new Error("save_patch_schedule returned no plan");
+
+    saved.push(
+      mapSchedule(
+        row,
+        input.approvers.map((approver) => ({
+          approverId: approver.id,
+          approverName: approver.name,
+          status: "pending" as const,
+          verificationName: "",
+          note: "",
+          decidedAt: null,
+        })),
+      ),
+    );
   }
 
   return saved;
