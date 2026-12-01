@@ -3841,7 +3841,9 @@ function mapSchedule(
     missingCount: n(row.missing_count),
     otherCount: n(row.other_count),
     plannedDate: s(row.planned_date).slice(0, 10),
+    handlerKind: s(row.handler_kind, "user") === "group" ? "group" : "user",
     handlerId: s(row.handler_id),
+    handlerGroupId: s(row.handler_group_id),
     handlerName: s(row.handler_name),
     approvers,
     outcome: outcomeFrom(row.outcome),
@@ -3918,7 +3920,11 @@ export async function listPatchInbox(userId: string): Promise<PatchScheduleRecor
 export type PatchScheduleInput = {
   endpoints: SelectedEndpoint[];
   plannedDate: string;
+  handlerKind: "user" | "group";
+  /** A person's id; empty when a group handles the plan. */
   handlerId: string;
+  /** A group's id; empty when a person handles the plan. */
+  handlerGroupId: string;
   handlerName: string;
   approvers: { id: string; name: string }[];
   note: string;
@@ -3956,7 +3962,9 @@ export async function savePatchSchedules(
           missingCount: endpoint.missing,
           otherCount: endpoint.other,
           plannedDate: input.plannedDate,
+          handlerKind: input.handlerKind,
           handlerId: input.handlerId,
+          handlerGroupId: input.handlerGroupId,
           handlerName: input.handlerName,
           approvers,
           // A new date means the old result no longer applies.
@@ -3977,7 +3985,9 @@ export async function savePatchSchedules(
           missingCount: endpoint.missing,
           otherCount: endpoint.other,
           plannedDate: input.plannedDate,
+          handlerKind: input.handlerKind,
           handlerId: input.handlerId,
+          handlerGroupId: input.handlerGroupId,
           handlerName: input.handlerName,
           approvers,
           outcome: "pending",
@@ -4019,7 +4029,9 @@ export async function savePatchSchedules(
       p_missing_count: endpoint.missing ?? 0,
       p_other_count: endpoint.other ?? 0,
       p_planned_date: input.plannedDate,
-      p_handler_id: input.handlerId || null,
+      p_handler_kind: input.handlerKind,
+      p_handler_id: input.handlerKind === "user" ? input.handlerId || null : null,
+      p_handler_group_id: input.handlerKind === "group" ? input.handlerGroupId || null : null,
       p_handler_name: input.handlerName,
       p_note: input.note,
       p_created_by_name: user.name,

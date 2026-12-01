@@ -36,6 +36,7 @@ import {
   formatPlannedDate,
   isApprover,
   myDecision,
+  HANDLER_GROUP_PREFIX,
   pendingApproverNames,
   planStatus,
   plannedRangeError,
@@ -67,6 +68,7 @@ export function PatchingView({
   inventory,
   schedules,
   people,
+  groups,
   canEdit,
 }: {
   user: SessionUser;
@@ -75,6 +77,8 @@ export function PatchingView({
   inventory: ServersInventory;
   schedules: PatchScheduleRecord[];
   people: AssignableUser[];
+  /** Users & Groups, offered beside the people: a shift is rarely one person. */
+  groups: { id: string; name: string; memberCount: number }[];
   /**
    * Decided on the server, from the role catalogue. A browser cannot be the one
    * to answer this: it holds only the built-in rules, and a role edited in
@@ -302,6 +306,7 @@ export function PatchingView({
         <SchedulePanel
           rows={rows.filter((row) => panel.keys.includes(row.key))}
           people={people}
+          groups={groups}
           pending={schedulePending}
           action={scheduleAction}
           onCancel={() => setPanel(null)}
@@ -496,6 +501,7 @@ export function PatchingView({
                             </span>
                             <span className="block truncate text-[11.5px] text-muted">
                               {plan.handlerName || "No handler"}
+                              {plan.handlerKind === "group" ? " · group" : ""}
                             </span>
                           </div>
                         ) : (
@@ -629,16 +635,34 @@ function PatchCount({ value, tone }: { value: number | null; tone: "danger" | "m
 function SchedulePanel({
   rows,
   people,
+  groups,
   pending,
   action,
   onCancel,
 }: {
   rows: Row[];
   people: AssignableUser[];
+  groups: { id: string; name: string; memberCount: number }[];
   pending: boolean;
   action: (formData: FormData) => void;
   onCancel: () => void;
 }) {
+  const handlerOptions = useMemo(
+    () => [
+      ...people.map((person) => ({
+        value: person.id,
+        label: person.name,
+        hint: person.role ?? undefined,
+      })),
+      ...groups.map((group) => ({
+        value: `${HANDLER_GROUP_PREFIX}${group.id}`,
+        label: group.name,
+        hint: group.memberCount === 1 ? "Group · 1 member" : `Group · ${group.memberCount} members`,
+      })),
+    ],
+    [people, groups],
+  );
+
   const endpoints = rows
     .filter((row) => row.inInventory)
     .map((row) => ({
@@ -673,22 +697,18 @@ function SchedulePanel({
         </div>
 
         <div>
-          <span className="field-label">IT member handling the patching</span>
-          {people.length > 0 ? (
+          <span className="field-label">Who handles the patching</span>
+          {handlerOptions.length > 0 ? (
             <SearchSelect
               name="handlerId"
-              options={people.map((person) => ({
-                value: person.id,
-                label: person.name,
-                hint: person.role ?? undefined,
-              }))}
-              placeholder="Select the person"
-              emptyLabel="No active staff found"
-              ariaLabel="IT member handling the patching"
-              searchPlaceholder="Search people"
+              options={handlerOptions}
+              placeholder="Select a person or a group"
+              emptyLabel="No active staff or groups found"
+              ariaLabel="IT member or group handling the patching"
+              searchPlaceholder="Search people and groups"
             />
           ) : (
-            <p className="text-[12px] text-muted">No active staff available.</p>
+            <p className="text-[12px] text-muted">No active staff or groups available.</p>
           )}
         </div>
 

@@ -38,6 +38,7 @@ import {
   listTickets,
 } from "@/lib/records/repository";
 import { listTasks } from "@/lib/tasks/repository";
+import { listGroups } from "@/lib/users/repository";
 import { listAgents, listLatestReports } from "@/lib/agents/store";
 import { listDatabaseTargets } from "@/lib/agents/database-targets";
 import type { DatabaseTarget } from "@/lib/agents/database-target-types";
@@ -195,10 +196,13 @@ export default async function ModulePage({ params, searchParams }: PageProps) {
     }
 
     case "patching": {
-      const [inventory, schedules, people] = await Promise.all([
+      const [inventory, schedules, people, groupList] = await Promise.all([
         loadServersInventory(user.id),
         listPatchSchedules(),
         listAssignableUsers(),
+        // A plan can be handled by a group, so the picker offers them beside
+        // the people; the group's size is the hint, not its description.
+        listGroups(),
       ]);
       return (
         <PatchingView
@@ -207,6 +211,11 @@ export default async function ModulePage({ params, searchParams }: PageProps) {
           inventory={inventory}
           schedules={schedules}
           people={people}
+          groups={groupList.groups.map((group) => ({
+            id: group.id,
+            name: group.name,
+            memberCount: group.members.length,
+          }))}
           canEdit={can(user.role, "patching", "edit")}
         />
       );

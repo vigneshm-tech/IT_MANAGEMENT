@@ -16,6 +16,7 @@ import {
   myDecision,
   pendingApproverNames,
   pendingForApprover,
+  parseHandlerRef,
   outcomeError,
   planStatus,
   plannedDateError,
@@ -254,6 +255,34 @@ test("each result reads and colours the same way in the table and the report", (
 });
 
 /* -------------------------------------------------------------------------- */
+/*  Who handles the plan                                                      */
+/* -------------------------------------------------------------------------- */
+
+test("the handler field carries a person or a group, and says which", () => {
+  assert.deepEqual(parseHandlerRef("1510dac1-13d6-47df-8267-16b71d090c0f"), {
+    kind: "user",
+    id: "1510dac1-13d6-47df-8267-16b71d090c0f",
+  });
+  assert.deepEqual(parseHandlerRef("group:9f1c2f7e-0d55-4a1f-9a4e-77c2b8e1a001"), {
+    kind: "group",
+    id: "9f1c2f7e-0d55-4a1f-9a4e-77c2b8e1a001",
+  });
+  // An empty group is empty, not a person with a strange name.
+  assert.deepEqual(parseHandlerRef("group:"), { kind: "group", id: "" });
+  assert.deepEqual(parseHandlerRef("   "), { kind: "user", id: "" });
+});
+
+test("a plan needs a handler, and the wording mentions both kinds", () => {
+  const base = {
+    endpoints: [{ id: "ep-1", name: "SRV-1", missing: 1, other: 0 }],
+    plannedDate: "2026-11-20",
+    approverIds: ["u-approver"],
+  };
+  assert.match(schedulePlanError({ ...base, handlerId: "" }) ?? "", /member or group/);
+  assert.equal(schedulePlanError({ ...base, handlerId: "u-handler" }), null);
+});
+
+/* -------------------------------------------------------------------------- */
 /*  The approver's inbox                                                      */
 /* -------------------------------------------------------------------------- */
 
@@ -265,7 +294,9 @@ function plan(id: string, approvers: PatchApprover[], plannedDate = "2026-11-20"
     missingCount: 3,
     otherCount: 1,
     plannedDate,
+    handlerKind: "user",
     handlerId: "usr-handler",
+    handlerGroupId: "",
     handlerName: "Handler",
     approvers,
     outcome: "pending",

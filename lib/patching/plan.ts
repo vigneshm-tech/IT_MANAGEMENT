@@ -7,6 +7,25 @@
  * agree on the same rules.
  */
 
+export type PatchHandlerKind = "user" | "group";
+
+/** The picker's prefix for a group, so one hidden field carries both kinds. */
+export const HANDLER_GROUP_PREFIX = "group:";
+
+/** Reads what the picker posted: a person's id, or `group:<uuid>`. */
+export function parseHandlerRef(value: string): { kind: PatchHandlerKind; id: string } {
+  const trimmed = value.trim();
+  if (trimmed.startsWith(HANDLER_GROUP_PREFIX)) {
+    return { kind: "group", id: trimmed.slice(HANDLER_GROUP_PREFIX.length) };
+  }
+  return { kind: "user", id: trimmed };
+}
+
+/** How the plan names its handler: "L2 Support" or "Nagaraj G", never "L2 Support (group)". */
+export function handlerLabel(plan: Pick<PatchScheduleRecord, "handlerName">): string {
+  return plan.handlerName.trim();
+}
+
 export const PATCH_ENDPOINTS_MAX = 25;
 export const PATCH_APPROVERS_MAX = 10;
 
@@ -73,7 +92,15 @@ export type PatchScheduleRecord = {
   otherCount: number;
   /** `YYYY-MM-DD`, the day the patching is planned for. */
   plannedDate: string;
+  /**
+   * Who handles it: a person, or a group from Users & Groups. Naming an
+   * individual means the plan is nobody's the moment they are on leave, so a
+   * group is a first-class handler — and its membership is read when the
+   * question is asked rather than copied onto the plan.
+   */
+  handlerKind: PatchHandlerKind;
   handlerId: string;
+  handlerGroupId: string;
   handlerName: string;
   approvers: PatchApprover[];
   /** Result of the patching run, recorded from the register or the report. */
@@ -286,7 +313,7 @@ export function schedulePlanError(input: {
   }
   const dateError = plannedDateError(input.plannedDate);
   if (dateError) return dateError;
-  if (!input.handlerId) return "Select the IT member who handles the patching.";
+  if (!input.handlerId) return "Select the IT member or group who handles the patching.";
   const unique = new Set(input.approverIds.filter(Boolean));
   if (unique.size === 0) return "Select at least one approver.";
   if (unique.size > PATCH_APPROVERS_MAX) {

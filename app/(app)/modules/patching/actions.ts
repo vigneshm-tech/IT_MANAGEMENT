@@ -20,9 +20,11 @@ import {
   isApprover,
   isPatchOutcome,
   outcomeError,
+  parseHandlerRef,
   PATCH_OUTCOME_LABEL,
   schedulePlanError,
 } from "@/lib/patching/plan";
+import { listGroups } from "@/lib/users/repository";
 
 export type ScheduleState = FormState & { scheduled?: number };
 
@@ -46,6 +48,14 @@ function saveFailure(error: unknown): string {
   const text = typeof message === "string" ? message.trim() : "";
   if (!text) return fallback;
 
+  // PGRST202 is PostgREST saying the function it was asked for is not in its
+  // schema cache: the portal is running code the database has not been told
+  // about, or the other way round. Nobody at a desk can act on the full text, but
+  // "try again" is wrong advice — trying again is exactly what will not help.
+  if (code === "PGRST202") {
+    return "The portal and the database are out of step — a deployment is probably in progress. Refresh in a minute; nothing was saved.";
+  }
+
   if (typeof code === "string" && RULE_CODES.has(code)) return text;
 
   const trimmed = text.length > 240 ? `${text.slice(0, 237)}…` : text;
@@ -63,19 +73,42 @@ export async function schedulePatchPlansAction(
 
   const endpoints = decodeEndpoints(String(formData.get("endpoints") ?? ""));
   const plannedDate = String(formData.get("plannedDate") ?? "").trim();
-  const handlerId = String(formData.get("handlerId") ?? "").trim();
+  // One field carries both kinds of handler: a person's id, or `group:<uuid>`.
+  const handlerRef = parseHandlerRef(String(formData.get("handlerId") ?? ""));
   const approverIds = formData
     .getAll("approvers")
     .map((value) => String(value).trim())
     .filter(Boolean);
   const note = String(formData.get("note") ?? "").trim().slice(0, 500);
 
-  const error = schedulePlanError({ endpoints, plannedDate, handlerId, approverIds });
+  const error = schedulePlanError({
+    endpoints,
+    plannedDate,
+    handlerId: handlerRef.id,
+    approverIds,
+  });
   if (error) return { error };
 
   const people = await listAssignableUsers();
-  const handler = people.find((person) => person.id === handlerId);
-  if (!handler) return { error: "Select the IT member who handles the patching." };
+
+  let handlerKind: "user" | "group" = handlerRef.kind;
+  let handlerId = "";
+  let handlerGroupId = "";
+  let handlerName = "";
+
+  if (handlerRef.kind === "group") {
+    const { groups, error: groupError } = await listGroups();
+    const group = groups.find((candidate) => candidate.id === handlerRef.id);
+    if (!group) return { error: groupError ?? "Choose the group that handles the patching." };
+    handlerGroupId = group.id;
+    handlerName = group.name;
+  } else {
+    const handler = people.find((person) => person.id === handlerRef.id);
+    if (!handler) return { error: "Select the IT member who handles the patching." };
+    handlerKind = "user";
+    handlerId = handler.id;
+    handlerName = handler.name;
+  }
 
   const approvers = [...new Set(approverIds)]
     .map((id) => people.find((person) => person.id === id))
@@ -88,8 +121,10 @@ export async function schedulePatchPlansAction(
     const saved = await savePatchSchedules(user, {
       endpoints,
       plannedDate,
-      handlerId: handler.id,
-      handlerName: handler.name,
+      handlerKind,
+      handlerId,
+      handlerGroupId,
+      handlerName,
       approvers: approvers.map((person) => ({ id: person.id, name: person.name })),
       note,
     });
