@@ -127,14 +127,10 @@ jobs:
 
       - name: WiX
         # v7 refuses to build without accepting the Open Source Maintenance Fee
-        # EULA; v5 builds the same v4 authoring and asks for nothing. The UI
-        # extension supplies the wizard dialogs, and its version must match the
-        # tool's — 5.0.2 is the tool the line above pins.
+        # EULA; v5 builds the same v4 authoring and asks for nothing.
         shell: pwsh
         run: |
           & dotnet tool install --global wix --version 5.0.* 2>&1 | Tee-Object -FilePath wix.log
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & wix extension add -g WixToolset.UI.wixext/5.0.2 2>&1 | Tee-Object -FilePath wix.log -Append
           exit $LASTEXITCODE
 
       - name: MSI
@@ -142,7 +138,6 @@ jobs:
         run: |
           & wix build -arch x64 -d Version=${{ needs.version.outputs.version }} `
               -d AgentExe=dist\tasktornado-agent.exe `
-              -ext WixToolset.UI.wixext `
               -o dist/TaskTornadoAgent.msi `
               packaging/windows/TaskTornadoAgent.wxs 2>&1 | Tee-Object -FilePath msi.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -169,7 +164,6 @@ jobs:
         run: |
           & wix build -arch arm64 -d Version=${{ needs.version.outputs.version }} `
               -d AgentExe=dist\tasktornado-agent-arm64.exe `
-              -ext WixToolset.UI.wixext `
               -o dist\TaskTornadoAgent-arm64.msi `
               packaging/windows/TaskTornadoAgent.wxs 2>&1 | Tee-Object -FilePath msi-arm64.log -Append
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

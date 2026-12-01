@@ -14,13 +14,15 @@
   failure WinSW exists to avoid. The service is therefore declared in the
   component whose key path is TaskTornadoAgentSvc.exe.
 
-  The wizard asks the two questions a fresh install cannot answer for itself,
-  the portal URL and an API key, and writes C:\ProgramData\TaskTornado\agent.json
-  through the agent's own `configure` verb, so the ACL is the one the agent uses
-  rather than whatever an installer happens to set. Leaving both blank is
-  allowed: the service then serves the same two fields at
-  http://127.0.0.1:8791, which is also the page the installer opens when it
-  finishes.
+  Two ways in, because an MSI wizard is the wrong place to decide a credential:
+
+  - Unattended: `msiexec /i TaskTornadoAgent.msi PORTALURL=... APIKEY=...` runs
+    the agent's own `configure` verb as SYSTEM, which writes
+    C:\ProgramData\TaskTornado\agent.json with the ACL the agent uses.
+  - Interactive: the installer finishes, then opens http://127.0.0.1:8791, the
+    agent's own page, which asks for the same two values and can prove them
+    with "Check in now" before anything is collected. The service serves that
+    page from the moment it starts, configured or not.
 
   Built in CI: the wix global tool, pinned to v5, with the UI extension, and
   `wix build -arch x64` run from agent/tasktornado-agent. WiX resolves File and
@@ -31,8 +33,7 @@
   binary is packaged is `-d AgentExe=...`, so the same fragment builds the x64
   and the arm64 MSI.
 -->
-<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
-     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <Package
     Name="TaskTornado Server Agent"
     Manufacturer="TaskTornado"
@@ -43,9 +44,6 @@
 
     <MajorUpgrade DowngradeErrorMessage="A newer version of the TaskTornado agent is already installed." />
     <MediaTemplate EmbedCab="yes" />
-
-    <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
-    <WixVariable Id="WixUILicenseRtf" Value="packaging\windows\License.rtf" />
 
     <!-- The two answers from the wizard. Secure so the deferred action can read them. -->
     <Property Id="PORTALURL" Value="https://tasktornado.vercel.app" Secure="yes" />
@@ -63,39 +61,19 @@
       Impersonate="no"
       Return="ignore" />
 
-    <!-- Runs in the user's session, after the service is up. -->
+    <!--
+      Opens the settings page in the installing user's browser once the service
+      has had a moment to bind the port. The two-second pause is not politeness:
+      a browser opened before the listener is up shows a connection error, and
+      the first thing a person sees after an install should not be an error.
+    -->
     <CustomAction
       Id="OpenSettings"
       Directory="INSTALLFOLDER"
-      ExeCommand="cmd /c start &quot;&quot; http://127.0.0.1:8791"
+      ExeCommand='cmd /c ping -n 3 127.0.0.1 &amp; start &quot;&quot; http://127.0.0.1:8791'
       Execute="immediate"
       Impersonate="yes"
       Return="asyncNoWait" />
-
-    <UI>
-      <Dialog Id="PortalDlg" Width="370" Height="270" Title="TaskTornado Server Agent" NoMinimize="yes">
-        <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="WixUI_Bmp_Banner" />
-        <Control Id="Title" Type="Text" X="15" Y="6" Width="340" Height="15" Transparent="yes" NoPrefix="yes" Text="{\WixUI_Font_Title}Portal connection" />
-        <Control Id="Description" Type="Text" X="25" Y="23" Width="320" Height="15" Transparent="yes" NoPrefix="yes" Text="The agent needs the portal address and an API key before it can report." />
-        <Control Id="PortalLabel" Type="Text" X="15" Y="62" Width="340" Height="15" NoPrefix="yes" Text="Portal URL" />
-        <Control Id="PortalEdit" Type="Edit" X="15" Y="77" Width="340" Height="18" Property="PORTALURL" Text="https://tasktornado.vercel.app" />
-        <Control Id="KeyLabel" Type="Text" X="15" Y="102" Width="340" Height="15" NoPrefix="yes" Text="API key (tt_..., from Settings, Developers, marked as a server agent)" />
-        <Control Id="KeyEdit" Type="Edit" X="15" Y="117" Width="340" Height="18" Property="APIKEY" />
-        <Control Id="Note" Type="Text" X="15" Y="143" Width="340" Height="45" NoPrefix="yes" Text="Leave the key blank to enter it later at http://127.0.0.1:8791. The installer opens that page when it finishes." />
-        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="!(loc.WixUIBack)">
-          <Publish Event="NewDialog" Value="WelcomeEulaDlg" />
-        </Control>
-        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="!(loc.WixUINext)">
-          <Publish Event="NewDialog" Value="InstallDirDlg" />
-        </Control>
-        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="!(loc.WixUICancel)">
-          <Publish Event="SpawnDialog" Value="CancelDlg" />
-        </Control>
-      </Dialog>
-
-      <Publish Dialog="WelcomeEulaDlg" Control="Next" Event="NewDialog" Value="PortalDlg" Order="4" />
-      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="OpenSettings" Condition="NOT Installed" />
-    </UI>
 
     <StandardDirectory Id="ProgramFiles64Folder">
       <Directory Id="INSTALLFOLDER" Name="TaskTornado Agent" />
@@ -128,6 +106,7 @@
         Action="ConfigureAgent"
         After="InstallFiles"
         Condition="PORTALURL &lt;&gt; &quot;&quot; AND APIKEY &lt;&gt; &quot;&quot;" />
+      <Custom Action="OpenSettings" After="StartServices" Condition="NOT Installed" />
     </InstallExecuteSequence>
   </Fragment>
 
