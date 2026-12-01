@@ -94,6 +94,17 @@ export async function authenticate(
         };
       }
 
+      // Note the sign-in against the profile the directory reads. Supabase Auth
+      // records its own copy in auth.users; this is the portal's, and it is the
+      // one that survives the Auth account being removed. A failure here must
+      // never turn a valid password into an error.
+      try {
+        const { error: touchError } = await supabase.rpc("touch_last_login");
+        if (touchError) throw touchError;
+      } catch (touchFailure) {
+        console.error("[auth] last sign-in not recorded", touchFailure);
+      }
+
       const role = getRole(profile.role as RoleId)!;
       return {
         ok: true,

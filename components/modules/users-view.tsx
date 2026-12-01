@@ -24,26 +24,41 @@ import type { UserGroup } from "@/lib/users/groups";
 import { createUserAction, updateUserAction } from "@/app/(app)/modules/users/actions";
 
 const COLUMNS: Column[] = [
-  { key: "name", label: "Employee", width: "22%" },
-  { key: "employeeId", label: "Employee ID", type: "muted", width: "14%" },
-  { key: "email", label: "Work email", type: "muted", width: "24%" },
-  { key: "title", label: "Designation", type: "muted", width: "16%" },
-  { key: "role", label: "Access level", width: "14%" },
-  { key: "taskWindow", label: "Task window", type: "muted", width: "12%" },
-  { key: "status", label: "Status", type: "status", width: "10%" },
+  { key: "name", label: "Employee", width: "20%" },
+  { key: "employeeId", label: "Employee ID", type: "muted", width: "12%" },
+  { key: "email", label: "Work email", type: "muted", width: "21%" },
+  { key: "title", label: "Designation", type: "muted", width: "14%" },
+  { key: "role", label: "Access level", width: "13%" },
+  { key: "taskWindow", label: "Task window", type: "muted", width: "10%" },
+  { key: "lastLogin", label: "Last sign-in", type: "muted", width: "11%" },
+  { key: "status", label: "Status", type: "status", width: "9%" },
 ];
 
 /* Workspace roles are not in the browser's copy of the catalogue, so the server
  * sends the list and every label here resolves against it. */
 
 function lastSeen(value: string | null): string {
-  if (!value) return "Not recorded";
+  if (!value) return "Never signed in";
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "Not recorded";
+  if (Number.isNaN(date.getTime())) return "Never signed in";
   return new Intl.DateTimeFormat("en-GB", {
     day: "numeric",
     month: "short",
     year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "Asia/Kolkata",
+  }).format(date);
+}
+
+/** "1 Dec, 18:27" in the table; the full stamp lives in the detail dialog. */
+function lastSeenShort(value: string | null): string {
+  if (!value) return "Never";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Never";
+  return new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "short",
     hour: "2-digit",
     minute: "2-digit",
     timeZone: "Asia/Kolkata",
@@ -135,6 +150,7 @@ export function UsersView({
             title: user.title || "—",
             role: roleLabel(user.role),
             taskWindow: windowLabel(user),
+            lastLogin: lastSeenShort(user.lastLoginAt),
             status: user.status,
           },
           actions,

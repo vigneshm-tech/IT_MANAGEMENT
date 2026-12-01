@@ -33,6 +33,34 @@ function statusOf(value: unknown): DirectoryUser["status"] {
     : "active";
 }
 
+/** Supabase Auth's sign-in times, keyed by user id. Empty if the read fails. */
+async function readSignIns(
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+): Promise<Map<string, string>> {
+  const times = new Map<string, string>();
+  try {
+    const { data, error } = await supabase.rpc("user_sign_ins");
+    if (error) throw error;
+    for (const row of (data ?? []) as { user_id?: unknown; last_sign_in_at?: unknown }[]) {
+      const id = typeof row.user_id === "string" ? row.user_id : "";
+      const at = typeof row.last_sign_in_at === "string" ? row.last_sign_in_at : "";
+      if (id && at) times.set(id, at);
+    }
+  } catch (error) {
+    // The column is a fallback, not a second-class citizen: without Auth's copy
+    // the directory still shows whatever the portal itself recorded.
+    console.error("[users] sign-in times unavailable", error);
+  }
+  return times;
+}
+
+/** The later of two ISO timestamps; nulls lose to anything. */
+function newestOf(a: string | null, b: string | null): string | null {
+  if (!a) return b;
+  if (!b) return a;
+  return a >= b ? a : b;
+}
+
 /**
  * Employee directory for the hidden "Users" module.
  *
@@ -59,6 +87,13 @@ export async function listDirectory(): Promise<DirectoryResult> {
         return { users: [], error: "The directory could not be loaded." };
       }
 
+      // When they last signed in is recorded twice: by Supabase Auth, which
+      // owns the answer, and in `profiles.last_login_at`, which the portal
+      // writes as a sign-in completes. The column used to be written by nobody,
+      // so the whole directory read "Not recorded" — the module was fine, the
+      // data was absent. Both are read, and the newer one wins.
+      const signIns = await readSignIns(supabase);
+
       const users = (data ?? [])
         .filter((row) => row.role !== SUPER_ADMIN)
         .map<DirectoryUser>((row) => ({
@@ -69,7 +104,10 @@ export async function listDirectory(): Promise<DirectoryResult> {
           title: row.title ?? "",
           role: isRoleId(row.role) ? row.role : null,
           status: statusOf(row.status),
-          lastLoginAt: row.last_login_at ?? null,
+          lastLoginAt: newestOf(
+            typeof row.last_login_at === "string" ? row.last_login_at : null,
+            signIns.get(row.id) ?? null,
+          ),
           taskWindow: taskWindowSettings(row.task_window_start, row.task_window_end),
         }));
 
