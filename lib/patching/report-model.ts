@@ -28,18 +28,22 @@ const STATUS_TONE = {
   pending: "pending",
 } as const satisfies Record<string, ReportTone>;
 
+/**
+ * Why an endpoint's update list is missing, in words a person can act on.
+ *
+ * Everything printed comes from the last server sync, so the advice is "run
+ * Sync now" rather than "wait for Action1": the report never calls the API.
+ */
 function messageFor(patchLists: PatchLists, endpointId: string): string | null {
-  if (patchLists.kind === "not_connected") {
-    return "Action1 is not connected, so the missing updates cannot be listed.";
-  }
-  if (patchLists.kind === "unconfigured") {
-    return "Action1 is connected but not finished setting up, so the missing updates cannot be listed.";
-  }
+  if (patchLists.kind === "empty") return patchLists.message;
   if (patchLists.kind === "error") {
-    return `Action1 could not be reached (${patchLists.status}), so the missing updates cannot be listed.`;
+    return `The stored patch lists could not be read (${patchLists.message}), so this endpoint's list cannot be printed.`;
   }
   const list = patchLists.lists[endpointId];
-  if (list?.error) return `Patch list unavailable — ${list.error}`;
+  if (!list) {
+    return "This endpoint is not in the stored patch data. Run Sync now in Servers, then print again.";
+  }
+  if (list.error) return `Patch list unavailable — ${list.error}`;
   return null;
 }
 
@@ -65,7 +69,7 @@ export async function loadPatchReportModel(
   if (chosen.length === 0) return { kind: "empty" };
 
   const endpointIds = chosen.map((plan) => plan.endpointId).filter(Boolean);
-  const patchLists = await loadPatchLists(userId, endpointIds);
+  const patchLists = await loadPatchLists(endpointIds);
 
   const prepared = formatDate(new Date().toISOString());
   const totalMissing = chosen.reduce((sum, plan) => sum + plan.missingCount, 0);
@@ -114,6 +118,8 @@ export async function loadPatchReportModel(
 
   const model: PatchReportModel = {
     prepared,
+    // The sheet says how old the patch data is, because it is stored data now.
+    patchDataAge: patchLists.kind === "ready" ? patchLists.age : null,
     endpoints,
     summary:
       `${chosen.length} ${chosen.length === 1 ? "endpoint" : "endpoints"} · ` +

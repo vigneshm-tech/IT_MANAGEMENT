@@ -7,7 +7,7 @@ import { AccessDenied } from "@/components/modules/access-denied";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StatusPill } from "@/components/ui/status-pill";
 import { buttonClass } from "@/components/ui/button";
-import { canAccessModule } from "@/lib/access";
+import { can, canAccessModule } from "@/lib/access";
 import { requireUser } from "@/lib/auth";
 import { formatDate } from "@/lib/format";
 import { listPatchSchedules } from "@/lib/records/repository";
@@ -22,6 +22,7 @@ import {
   planStatus,
   verificationNames,
 } from "@/lib/patching/plan";
+import { syncServersAction } from "@/app/(app)/modules/servers/actions";
 import { ReportActions } from "./report-actions";
 
 export const metadata: Metadata = { title: "Patching report" };
@@ -88,7 +89,10 @@ export default async function PatchReportPage({ searchParams }: PageProps) {
   }
 
   const endpointIds = chosen.map((plan) => plan.endpointId).filter(Boolean);
-  const patchLists = await loadPatchLists(user.id, endpointIds);
+  const patchLists = await loadPatchLists(endpointIds);
+  // The report prints stored data, so an empty store is a thing a person can
+  // fix from here instead of being told to go and find the Servers page.
+  const canSync = patchLists.kind === "empty" && can(user.role, "servers", "edit");
   const prepared = formatDate(new Date().toISOString());
   const totalPatches = chosen.reduce((sum, plan) => sum + plan.missingCount, 0);
   const outcomeCounts = {
@@ -174,16 +178,35 @@ export default async function PatchReportPage({ searchParams }: PageProps) {
                 </p>
 
                 {patchLists.kind !== "ready" ? (
+                  <div className="mt-3 flex flex-wrap items-center gap-2 border border-[#f0dfb4] bg-warning-soft px-2.5 py-1.5 text-[11.5px] text-warning">
+                    <span>
+                      {patchLists.kind === "error"
+                        ? `The stored patch lists could not be read (${patchLists.message}), so this endpoint’s list cannot be printed.`
+                        : patchLists.message}
+                    </span>
+                    {canSync ? (
+                      <form action={syncServersAction} data-print="hide">
+                        <button
+                          type="submit"
+                          className={buttonClass({ variant: "ghost", size: "sm" })}
+                        >
+                          Sync now
+                        </button>
+                      </form>
+                    ) : null}
+                  </div>
+                ) : !list ? (
                   <p className="mt-3 border border-[#f0dfb4] bg-warning-soft px-2.5 py-1.5 text-[11.5px] text-warning">
-                    Action1 is not reachable, so this endpoint&apos;s patch list cannot be printed.
+                    This endpoint is not in the stored patch data. Run Sync now in Servers, then
+                    print again.
                   </p>
-                ) : list?.error ? (
+                ) : list.error ? (
                   <p className="mt-3 border border-[#f0dfb4] bg-warning-soft px-2.5 py-1.5 text-[11.5px] text-warning">
                     Patch list unavailable — {list.error}
                   </p>
-                ) : !list || list.updates.length === 0 ? (
+                ) : list.updates.length === 0 ? (
                   <p className="mt-3 text-[11.5px] text-muted">
-                    Action1 reports no missing updates for this endpoint.
+                    The last server sync found no missing updates for this endpoint.
                   </p>
                 ) : (
                   <table className="mt-4 w-full border-collapse text-[11.5px]">
@@ -245,7 +268,8 @@ export default async function PatchReportPage({ searchParams }: PageProps) {
         </div>
 
         <footer className="mt-6 border-t border-line pt-2.5 text-[10.5px] text-muted">
-          Patch data as at {prepared} · TaskTornado, Infeara Technologies
+          Patch data from the server sync{patchLists.kind === "ready" && patchLists.age ? ` (${patchLists.age})` : ""} ·
+          TaskTornado, Infeara Technologies
         </footer>
       </article>
     </div>

@@ -89,9 +89,8 @@ export function isStale(snapshot: InventorySnapshot, now = Date.now()): boolean 
   return snapshotAgeMs(snapshot, now) > SNAPSHOT_MAX_AGE_MS;
 }
 
-/** "3 hours ago" — the only thing a reader needs to judge a snapshot. */
-export function describeAge(snapshot: InventorySnapshot, now = Date.now()): string {
-  const elapsed = snapshotAgeMs(snapshot, now);
+/** "3 hours ago" — the only thing a reader needs to judge stored data. */
+export function describeAgeMs(elapsed: number): string {
   if (elapsed < 60_000) return "just now";
   const minutes = Math.round(elapsed / 60_000);
   if (minutes < 60) return `${minutes} minute${minutes === 1 ? "" : "s"} ago`;
@@ -99,6 +98,18 @@ export function describeAge(snapshot: InventorySnapshot, now = Date.now()): stri
   if (hours < 48) return `${hours} hour${hours === 1 ? "" : "s"} ago`;
   const days = Math.round(hours / 24);
   return `${days} day${days === 1 ? "" : "s"} ago`;
+}
+
+export function describeAge(snapshot: InventorySnapshot, now = Date.now()): string {
+  return describeAgeMs(snapshotAgeMs(snapshot, now));
+}
+
+/** Age of a stored row captured at `capturedAt`, in the same words. */
+export function describeCaptureAge(capturedAt: string | null, now = Date.now()): string | null {
+  if (!capturedAt) return null;
+  const captured = new Date(capturedAt).getTime();
+  if (Number.isNaN(captured)) return null;
+  return describeAgeMs(Math.max(0, now - captured));
 }
 
 export async function readSnapshot(): Promise<InventorySnapshot | null> {

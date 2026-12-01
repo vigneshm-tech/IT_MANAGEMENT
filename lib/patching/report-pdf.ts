@@ -57,6 +57,14 @@ export type ReportLogoImage = { type: "png" | "jpeg"; bytes: Uint8Array };
 export type PatchReportModel = {
   /** 19 Nov 2026 */
   prepared: string;
+  /**
+   * How old the stored patch data is, e.g. "3 hours ago".
+   *
+   * The lists are read from the last server sync rather than from Action1, so
+   * the sheet has to say so — a reader judging a patch list needs to know when
+   * it was taken.
+   */
+  patchDataAge?: string | null;
   endpoints: ReportEndpoint[];
   summary: string;
   outcomes: string;
@@ -631,7 +639,7 @@ export async function buildPatchReportPdf(
     });
     page.drawText(
       safe(
-        `Patch data as Action1 reports it on ${model.prepared}. TaskTornado · Developed by Infeara Technologies.`,
+        `Patch data from the server sync${model.patchDataAge ? ` ${model.patchDataAge}` : ""}. TaskTornado · Developed by Infeara Technologies.`,
       ),
       { x: MARGIN.left, y: ruleY - 11, size: 7, font: fonts.regular, color: MUTED },
     );

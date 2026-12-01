@@ -52,5 +52,8 @@ export async function GET(request: Request) {
     endpointCount: result.endpointCount,
     durationMs: result.durationMs,
     capturedAt: result.inventory.capturedAt,
+    // The patching module prints from these, so a sync that stored none of
+    // them is visible here instead of in a report that cannot be printed.
+    patchLists: result.patchLists,
   });
 }

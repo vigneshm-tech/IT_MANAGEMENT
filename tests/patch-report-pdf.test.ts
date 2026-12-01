@@ -258,7 +258,7 @@ test("a long CVE list never prints on top of the footer", async () => {
   );
 
   const drawn = placedText(bytes);
-  const footer = drawn.filter((entry) => entry.text.startsWith("Patch data as Action1"));
+  const footer = drawn.filter((entry) => entry.text.startsWith("Patch data from the server sync"));
   assert.ok(footer.length > 1, "the report spills onto more than one page");
 
   // Every CVE id is above every footer's rule line (the text sits 11 pt under it).

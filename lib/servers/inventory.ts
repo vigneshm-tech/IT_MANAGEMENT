@@ -16,13 +16,21 @@ import { getIntegration } from "../integrations/store";
 import { clearCache, readCache, writeCache } from "../cache/ttl";
 import {
   describeAge,
+  describeCaptureAge,
   isStale,
   readSnapshot,
   recordSyncFailure,
+  SNAPSHOT_MAX_AGE_MS,
   snapshotAgeMs,
   writeSnapshot,
   type SnapshotSource,
 } from "./snapshot";
+import {
+  newestCapture,
+  readStoredPatchLists,
+  storePatchLists,
+  type PatchListWrite,
+} from "./patch-store";
 import { MAX_ENDPOINTS, missingAction1Settings, PAGE_SIZE } from "./endpoint";
 
 export {
@@ -74,6 +82,8 @@ export type ServersInventory =
       age?: string;
       /** Why the last sync attempt failed, if it did. */
       lastSyncError?: string | null;
+      /** What the last sync stored for the patching module. */
+      patchLists?: { stored: number; complete: boolean; error: string | null };
     };
 
 export function action1Config(record: {
@@ -110,6 +120,15 @@ function failure(error: unknown): ServersInventory {
  */
 const INVENTORY_BUDGET_MS = 25_000;
 const INVENTORY_CONCURRENCY = 4;
+
+/**
+ * Budget for one sync's patch lists. Action1 has no batch route, so this is one
+ * call per endpoint; a 2000-endpoint tenant at six in flight would outlast any
+ * request, and the ceiling is what stops that. Whatever was read is stored, and
+ * a run that hit the ceiling upserts rather than replacing.
+ */
+const PATCH_SYNC_BUDGET_MS = 60_000;
+const PATCH_SYNC_CONCURRENCY = 6;
 
 /** A ready inventory is reused for a minute; a failure is never cached. */
 const INVENTORY_TTL_MS = 60_000;
@@ -415,8 +434,77 @@ export async function loadServersInventory(
 }
 
 export type SyncResult =
-  | { ok: true; inventory: ServersInventory & { kind: "ready" }; durationMs: number; endpointCount: number }
+  | {
+      ok: true;
+      inventory: ServersInventory & { kind: "ready" };
+      durationMs: number;
+      endpointCount: number;
+      /** What was stored for the patching module. */
+      patchLists: { stored: number; complete: boolean; error: string | null };
+    }
   | { ok: false; reason: "not_connected" | "unconfigured" | "failed"; message: string };
+
+/**
+ * Reads every endpoint's missing updates, best effort.
+ *
+ * One call per endpoint — the API has no batch route — six at a time, inside a
+ * fixed budget. A failure on one endpoint is stored as that endpoint's error
+ * rather than failing the sync, and a run that runs out of budget reports itself
+ * incomplete so the store upserts instead of truncating.
+ */
+async function collectPatchLists(
+  config: Action1Config,
+  organizationId: string,
+  endpoints: Action1Endpoint[],
+): Promise<{ rows: PatchListWrite[]; complete: boolean }> {
+  if (endpoints.length === 0) return { rows: [], complete: true };
+
+  const token = await accessTokenFor(config);
+  const deadline = Date.now() + PATCH_SYNC_BUDGET_MS;
+  const rows: PatchListWrite[] = [];
+  let complete = true;
+
+  for (let index = 0; index < endpoints.length; index += PATCH_SYNC_CONCURRENCY) {
+    if (Date.now() > deadline) {
+      complete = false;
+      break;
+    }
+
+    const batch = endpoints.slice(index, index + PATCH_SYNC_CONCURRENCY);
+    const results = await Promise.all(
+      batch.map(async (endpoint): Promise<PatchListWrite> => {
+        try {
+          const page = await fetchEndpointMissingUpdates(
+            config,
+            { orgId: organizationId, endpointId: endpoint.id },
+            { token, timeoutMs: 12_000 },
+          );
+          return {
+            endpointId: endpoint.id,
+            endpointName: endpoint.name,
+            total: page.totalCount,
+            updates: page.items,
+            error: null,
+          };
+        } catch (error) {
+          return {
+            endpointId: endpoint.id,
+            endpointName: endpoint.name,
+            total: endpoint.missingCritical ?? 0,
+            updates: [],
+            error:
+              error instanceof Action1Error
+                ? error.message
+                : "Action1 did not return this endpoint's updates.",
+          };
+        }
+      }),
+    );
+    rows.push(...results);
+  }
+
+  return { rows, complete };
+}
 
 /**
  * Reads Action1 now and stores the result.
@@ -457,6 +545,34 @@ export async function syncServersInventory(
       // The per-instance copies are now behind the snapshot; drop them so a
       // warm instance does not keep serving the previous day's list.
       clearCache("action1-inventory");
+
+      // The patch lists are the second half of the same sync: the patching
+      // module prints them and must never wait on Action1 for them. They are
+      // read after the snapshot is stored, so a slow tenant costs the patch
+      // data and not the page everyone is looking at, and in their own try so a
+      // failure here cannot undo the snapshot.
+      let stored: Awaited<ReturnType<typeof storePatchLists>> = {
+        written: 0,
+        replaced: false,
+        error: null,
+      };
+      try {
+        const collected = await collectPatchLists(
+          config,
+          inventory.organizationId,
+          inventory.endpoints,
+        );
+        stored = await storePatchLists(collected.rows, collected.complete);
+      } catch (cause) {
+        console.error("[servers] patch list sync failed", cause);
+        stored = {
+          written: 0,
+          replaced: false,
+          error:
+            cause instanceof Error ? cause.message : "The patch lists could not be read.",
+        };
+      }
+
       return {
         ...inventory,
         fetchedAt: new Date().toISOString(),
@@ -465,6 +581,9 @@ export async function syncServersInventory(
         stale: false,
         age: "just now",
         lastSyncError: null,
+        patchLists: stored.error
+          ? { stored: stored.written, complete: false, error: stored.error }
+          : { stored: stored.written, complete: stored.replaced, error: null },
       };
     }
 
@@ -493,6 +612,8 @@ export async function runSync(
       inventory,
       durationMs,
       endpointCount: inventory.endpoints.length,
+      patchLists:
+        inventory.patchLists ?? { stored: 0, complete: false, error: null },
     };
   }
   if (inventory.kind === "not_connected") {
@@ -572,24 +693,20 @@ export async function loadEndpointDetail(
       { token },
     );
 
-    // The list is a second call, so a failure there must not blank the page.
+    // The list comes from the last sync, like the report's: the detail page is a
+    // drill-down on the endpoint, not a reason to call Action1 a second time.
     let updates: Action1MissingUpdate[] = [];
     let updateTotal = 0;
     let updatesError: string | undefined;
 
-    try {
-      const page = await fetchEndpointMissingUpdates(
-        config,
-        { orgId: organizationId, endpointId },
-        { token },
-      );
-      updates = page.items;
-      updateTotal = page.totalCount;
-    } catch (error) {
-      updatesError =
-        error instanceof Action1Error
-          ? error.message
-          : "Action1 did not return the missing updates for this endpoint.";
+    const stored = await readStoredPatchLists([endpointId]);
+    const list = stored.lists[endpointId];
+    if (list) {
+      updates = list.updates;
+      updateTotal = list.total;
+      updatesError = list.error ?? undefined;
+    } else {
+      updatesError = stored.error ?? PATCH_LISTS_NOT_SYNCED;
       updateTotal = endpoint.missingCritical ?? 0;
     }
 
@@ -611,71 +728,64 @@ export async function loadEndpointDetail(
   }
 }
 
-/** Missing updates for several endpoints at once, for the patching report. */
+/**
+ * Missing updates for several endpoints, read from the stored sync.
+ *
+ * Nothing here talks to Action1: the patching report and its PDF are printed
+ * from whatever the last server sync stored, and say how old that is. `empty`
+ * means the sync has not stored these endpoints yet — the fix is to run Sync
+ * now, which is a thing a person can do, unlike waiting for somebody's API.
+ */
 export type PatchLists =
-  | { kind: "not_connected" }
-  | { kind: "unconfigured"; missing: string[] }
   | { kind: "error"; message: string; status: number }
+  | { kind: "empty"; message: string }
   | {
       kind: "ready";
-      organizationId: string;
+      /** When the stored lists were captured (the newest row's stamp). */
+      capturedAt: string | null;
+      /** "3 hours ago", or null when the stamp is unreadable. */
+      age: string | null;
+      /** True once the stored data is older than a day. */
+      stale: boolean;
       lists: Record<
         string,
         { updates: Action1MissingUpdate[]; total: number; error?: string }
       >;
     };
 
-/** Endpoint ids per call are capped by the caller; the token is fetched once. */
-export async function loadPatchLists(
-  userId: string,
-  endpointIds: string[],
-): Promise<PatchLists> {
-  const record = await getIntegration(userId, "action1");
-  if (!record) return { kind: "not_connected" };
+export const PATCH_LISTS_NOT_SYNCED =
+  "The patch lists have not been synced yet. Open Servers and choose Sync now, then print again.";
 
-  const missing = missingAction1Settings(record);
-  if (missing.length > 0) return { kind: "unconfigured", missing };
+export async function loadPatchLists(endpointIds: string[]): Promise<PatchLists> {
+  const ids = [...new Set(endpointIds.filter(Boolean))];
+  if (ids.length === 0) return { kind: "empty", message: PATCH_LISTS_NOT_SYNCED };
 
-  const config = action1Config(record);
+  const stored = await readStoredPatchLists(ids);
+  if (stored.error) return { kind: "error", message: stored.error, status: 0 };
 
-  try {
-    const token = await accessTokenFor(config);
-    const organizationId = await organizationFor(config, token);
-    const lists: Record<
-      string,
-      { updates: Action1MissingUpdate[]; total: number; error?: string }
-    > = {};
+  const rows = Object.values(stored.lists);
+  if (rows.length === 0) return { kind: "empty", message: PATCH_LISTS_NOT_SYNCED };
 
-    // Four at a time keeps a ten-endpoint report well inside the request budget.
-    for (let index = 0; index < endpointIds.length; index += 4) {
-      const batch = endpointIds.slice(index, index + 4);
-      await Promise.all(
-        batch.map(async (endpointId) => {
-          try {
-            const page = await fetchEndpointMissingUpdates(
-              config,
-              { orgId: organizationId, endpointId },
-              { token },
-            );
-            lists[endpointId] = { updates: page.items, total: page.totalCount };
-          } catch (error) {
-            lists[endpointId] = {
-              updates: [],
-              total: 0,
-              error:
-                error instanceof Action1Error
-                  ? error.message
-                  : "Action1 did not return this endpoint's updates.",
-            };
-          }
-        }),
-      );
-    }
-
-    return { kind: "ready", organizationId, lists };
-  } catch (error) {
-    return failure(error) as PatchLists;
+  const lists: Record<
+    string,
+    { updates: Action1MissingUpdate[]; total: number; error?: string }
+  > = {};
+  for (const row of rows) {
+    lists[row.endpointId] = {
+      updates: row.updates,
+      total: row.total,
+      error: row.error ?? undefined,
+    };
   }
+
+  const capturedAt = newestCapture(rows);
+  return {
+    kind: "ready",
+    capturedAt,
+    age: describeCaptureAge(capturedAt),
+    stale: capturedAt ? Date.now() - new Date(capturedAt).getTime() > SNAPSHOT_MAX_AGE_MS : true,
+    lists,
+  };
 }
 
 /** One entry of the server picker on the task form. */
