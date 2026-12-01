@@ -665,7 +665,7 @@ function SchedulePanel({
             type="date"
             name="plannedDate"
             required
-            min={todayInIndia()}
+            // No `min`: a plan is often written up after the fact.
             defaultValue={todayInIndia()}
             aria-label="Planned date"
             className="field"

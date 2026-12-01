@@ -4010,10 +4010,14 @@ export async function savePatchSchedules(
 
   for (const endpoint of input.endpoints) {
     const { data, error } = await supabase.rpc("save_patch_schedule", {
+      // Every argument is sent explicitly: PostgREST resolves an RPC by the names
+      // it receives, so an absent one is not a null but a different function —
+      // "Could not find the function … in the schema cache", which reads like a
+      // deployment problem and is really an undefined count.
       p_endpoint_id: endpoint.id,
-      p_endpoint_name: endpoint.name,
-      p_missing_count: endpoint.missing,
-      p_other_count: endpoint.other,
+      p_endpoint_name: endpoint.name ?? "",
+      p_missing_count: endpoint.missing ?? 0,
+      p_other_count: endpoint.other ?? 0,
       p_planned_date: input.plannedDate,
       p_handler_id: input.handlerId || null,
       p_handler_name: input.handlerName,
@@ -4043,6 +4047,54 @@ export async function savePatchSchedules(
   }
 
   return saved;
+}
+
+/**
+ * A save that failed, written down where it can be read afterwards.
+ *
+ * The person gets one line on screen; the row here keeps the code, the message
+ * and what was being saved, so a "still failing" report can be answered from the
+ * database instead of a screenshot. `audit_log` already accepts a row from the
+ * signed-in user (`actor_id = auth.uid()`), and a diagnostic that cannot be
+ * written must never turn into a second failure.
+ */
+export async function recordPatchScheduleFailure(
+  user: SessionUser,
+  error: unknown,
+  context: {
+    endpoints: string[];
+    plannedDate: string;
+    handlerId: string;
+    approverIds: string[];
+  },
+): Promise<void> {
+  if (!isSupabaseConfigured) return;
+
+  const info = (error ?? {}) as Record<string, unknown>;
+  const pick = (key: string) => (typeof info[key] === "string" ? (info[key] as string) : null);
+
+  try {
+    const supabase = await createSupabaseServerClient();
+    await supabase.from("audit_log").insert({
+      actor_id: user.id,
+      actor_email: user.email,
+      action: "patch_schedule_save_failed",
+      entity: "patch_schedule",
+      entity_id: context.endpoints[0] ?? null,
+      metadata: {
+        code: pick("code"),
+        message: pick("message") ?? (error instanceof Error ? error.message : String(error)),
+        details: pick("details"),
+        hint: pick("hint"),
+        endpoints: context.endpoints,
+        plannedDate: context.plannedDate,
+        handlerId: context.handlerId,
+        approverIds: context.approverIds,
+      },
+    });
+  } catch {
+    // Nothing to do: the failure is already on screen and in the log.
+  }
 }
 
 /**

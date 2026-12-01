@@ -94,13 +94,15 @@ test("today is an IST date whatever the machine clock says", () => {
   assert.equal(todayInIndia(new Date("2026-11-19T20:00:00Z")), "2026-11-20");
 });
 
-test("a planned date must exist, parse and not be in the past", () => {
-  const today = "2026-11-19";
-  assert.match(plannedDateError("", today) ?? "", /Choose the date/);
-  assert.match(plannedDateError("19-11-2026", today) ?? "", /YYYY-MM-DD/);
-  assert.match(plannedDateError("2026-11-18", today) ?? "", /cannot be in the past/);
-  assert.equal(plannedDateError("2026-11-19", today), null);
-  assert.equal(plannedDateError("2026-12-01", today), null);
+test("a planned date must exist and parse, and may be in the past", () => {
+  assert.match(plannedDateError("") ?? "", /Choose the date/);
+  assert.match(plannedDateError("19-11-2026") ?? "", /YYYY-MM-DD/);
+  assert.match(plannedDateError("2026-02-30") ?? "", /not a date that exists/);
+  assert.equal(plannedDateError("2026-11-18"), null);
+  assert.equal(plannedDateError("2026-11-19"), null);
+  assert.equal(plannedDateError("2026-12-01"), null);
+  // Patching recorded after the fact is the reason this is allowed at all.
+  assert.equal(plannedDateError("2025-03-04"), null);
 });
 
 test("the printed date is the same wording everywhere", () => {

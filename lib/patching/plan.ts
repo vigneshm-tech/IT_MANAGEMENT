@@ -206,11 +206,28 @@ export function plannedRangeLabel(from: string, to: string): string {
   return `Until ${formatPlannedDate(to)}`;
 }
 
-export function plannedDateError(value: string, today: string = todayInIndia()): string | null {
+/**
+ * The planned date may be in the past on purpose: patching that was carried out
+ * before the register existed still has to be recorded, and a plan written up
+ * the morning after the window is a normal week, not an error. What is not
+ * allowed is a date that does not exist — "2026-02-30" reaches PostgreSQL as a
+ * cast failure with no useful wording, so it is caught here instead.
+ */
+export function plannedDateError(value: string): string | null {
   const trimmed = value.trim();
   if (!trimmed) return "Choose the date the patching is planned for.";
   if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return "Use a calendar date (YYYY-MM-DD).";
-  if (trimmed < today) return "The planned date cannot be in the past.";
+
+  const [year, month, day] = trimmed.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day
+  ) {
+    return `${trimmed} is not a date that exists.`;
+  }
+
   return null;
 }
 

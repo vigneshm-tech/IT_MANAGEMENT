@@ -9,6 +9,7 @@ import {
   decidePatchSchedule,
   listAssignableUsers,
   listPatchSchedules,
+  recordPatchScheduleFailure,
   savePatchSchedules,
   setPatchOutcome,
 } from "@/lib/records/repository";
@@ -28,36 +29,29 @@ export type ScheduleState = FormState & { scheduled?: number };
 /**
  * What to tell the person when the save fails.
  *
- * The database raises its own refusals in sentences ("Only the plan creator, its
- * handler or leadership can change this plan."), and those are worth showing.
- * Everything else — a duplicate key, a timeout, a dropped connection — is not:
- * it used to become "Please try again", which is exactly what someone does, for
- * as long as it takes them to give up. So a rule we wrote is quoted, and a fault
- * we cannot explain is logged and apologised for.
+ * A rule the database raises (42501, 22023) already reads as a sentence, so it is
+ * shown as one. Anything else used to become "Please try again", which is advice
+ * that cannot work and hides the reason: the first version of this shipped with a
+ * duplicate-key error behind exactly that sentence, and it took a person saying
+ * "still failing" twice to look. The database's own words are shown, trimmed,
+ * with the code — an IT register is a diagnostic instrument, not a shop window.
  */
 const RULE_CODES = new Set(["42501", "22023"]);
 
 function saveFailure(error: unknown): string {
-  if (error && typeof error === "object") {
-    const { code, message } = error as { code?: unknown; message?: unknown };
-    if (
-      typeof code === "string" &&
-      RULE_CODES.has(code) &&
-      typeof message === "string" &&
-      message.length > 0 &&
-      message.length <= 180
-    ) {
-      return message;
-    }
-  }
-  return "The plan could not be saved. Please try again.";
+  const fallback = "The plan could not be saved. Please try again.";
+  if (!error || typeof error !== "object") return fallback;
+
+  const { code, message } = error as { code?: unknown; message?: unknown };
+  const text = typeof message === "string" ? message.trim() : "";
+  if (!text) return fallback;
+
+  if (typeof code === "string" && RULE_CODES.has(code)) return text;
+
+  const trimmed = text.length > 240 ? `${text.slice(0, 237)}…` : text;
+  return `The plan could not be saved. ${trimmed}${typeof code === "string" && code ? ` (${code})` : ""}`;
 }
 
-/**
- * Schedules the selected endpoints in one go: the same date, the same IT
- * handler, the same approvers. Approval requests go to the named people, who
- * decide from the register.
- */
 export async function schedulePatchPlansAction(
   _previous: ScheduleState,
   formData: FormData,
@@ -115,6 +109,12 @@ export async function schedulePatchPlansAction(
     };
   } catch (error) {
     console.error("[patching] schedule failed", error);
+    await recordPatchScheduleFailure(user, error, {
+      endpoints: endpoints.map((endpoint) => endpoint.id),
+      plannedDate,
+      handlerId,
+      approverIds,
+    });
     return { error: saveFailure(error) };
   }
 }
