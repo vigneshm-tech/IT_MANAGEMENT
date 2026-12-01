@@ -168,8 +168,10 @@ jobs:
               packaging/windows/TaskTornadoAgent.wxs 2>&1 | Tee-Object -FilePath msi-arm64.log -Append
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      # Only when something failed: a normal run's log would otherwise ride
+      # along into the release, because the release job merges every artifact.
       - name: Upload the WiX log
-        if: always()
+        if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: wix-log

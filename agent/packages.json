@@ -1,8 +1,8 @@
 {
   "_comment": "Written by .github/workflows/agent-packages.yml when an agent-v* tag publishes a release. Empty `base` means no native package exists and the portal offers the installer script.",
-  "version": "2.1.0",
-  "release": "agent-v2.1.0",
-  "base": "https://github.com/vigneshm-tech/IT_MANAGEMENT/releases/download/agent-v2.1.0",
+  "version": "2.2.0",
+  "release": "agent-v2.2.0",
+  "base": "https://github.com/vigneshm-tech/IT_MANAGEMENT/releases/download/agent-v2.2.0",
   "files": [
     {
       "os": "windows",
@@ -36,28 +36,28 @@
       "os": "linux",
       "arch": "amd64",
       "kind": "deb",
-      "file": "tasktornado-agent_2.1.0_amd64.deb",
+      "file": "tasktornado-agent_2.2.0_amd64.deb",
       "note": "Debian / Ubuntu · systemd"
     },
     {
       "os": "linux",
       "arch": "amd64",
       "kind": "rpm",
-      "file": "tasktornado-agent-2.1.0-1.x86_64.rpm",
+      "file": "tasktornado-agent-2.2.0-1.x86_64.rpm",
       "note": "RHEL / Rocky / Alma · systemd"
     },
     {
       "os": "linux",
       "arch": "arm64",
       "kind": "deb",
-      "file": "tasktornado-agent_2.1.0_arm64.deb",
+      "file": "tasktornado-agent_2.2.0_arm64.deb",
       "note": "Debian / Ubuntu on ARM · systemd"
     },
     {
       "os": "linux",
       "arch": "arm64",
       "kind": "rpm",
-      "file": "tasktornado-agent-2.1.0-1.aarch64.rpm",
+      "file": "tasktornado-agent-2.2.0-1.aarch64.rpm",
       "note": "RHEL / Rocky on ARM · systemd"
     }
   ]
