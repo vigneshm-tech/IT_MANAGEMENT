@@ -442,22 +442,26 @@ export async function buildPatchReportPdf(
       sheet.y = rowTop + rowHeight + SPACE.fieldRowGap;
     }
 
-    if (endpoint.note) {
-      sheet.y += SPACE.beforeNote;
-      sheet.y += sheet.paragraph(endpoint.note, MARGIN.left, CONTENT_WIDTH, {
+    /**
+     * A paragraph that cannot be split is broken to the next page when it will
+     * not fit: `paragraph` draws every line it is given, and a note written at
+     * the foot of a page would otherwise print across the footer.
+     */
+    const prose = (value: string, before: number) => {
+      const leading = 10.6;
+      const lines = sheet.wrap(value, fonts.regular, 8, CONTENT_WIDTH);
+      sheet.y += before;
+      sheet.ensure(lines.length * leading + 2);
+      sheet.y += sheet.paragraph(value, MARGIN.left, CONTENT_WIDTH, {
         font: fonts.regular,
         size: 8,
-        leading: 10.6,
+        leading,
         color: MUTED,
       });
-    }
-    sheet.y += SPACE.beforeCounts;
-    sheet.y += sheet.paragraph(endpoint.counts, MARGIN.left, CONTENT_WIDTH, {
-      font: fonts.regular,
-      size: 8,
-      leading: 10.6,
-      color: MUTED,
-    });
+    };
+
+    if (endpoint.note) prose(endpoint.note, SPACE.beforeNote);
+    prose(endpoint.counts, SPACE.beforeCounts);
     sheet.y += SPACE.beforeTable;
 
     /* ---------------------------------------------------------- patch list */
@@ -488,6 +492,30 @@ export async function buildPatchReportPdf(
     sheet.ensure(46);
     tableHeader(sheet);
 
+    /**
+     * The bottom of the printable area, measured downwards from the top edge.
+     *
+     * The footer rule sits 16 pt below this line, so nothing drawn past it is a
+     * near miss — it lands on the footer. Every slice below is measured against
+     * this, not against the page height.
+     */
+    const contentBottom = PAGE_HEIGHT - MARGIN.bottom;
+
+    /** "3. ADIDEV (continued)" plus the table header, after a page break. */
+    const continued = (label: string) => {
+      sheet.text(label, MARGIN.left, sheet.y + 8, {
+        font: fonts.bold,
+        size: 8.4,
+        color: MUTED,
+      });
+      sheet.y += 20;
+      tableHeader(sheet);
+    };
+
+    /** How many CVE lines fit between here and the bottom margin. */
+    const linesThatFit = () =>
+      Math.floor((contentBottom - sheet.y - SPACE.cellTop - SPACE.cellBottom) / CVE_LEADING);
+
     endpoint.updates.forEach((update, row) => {
       const nameWidth = TABLE_COLUMNS[1] - SPACE.cellX * 2;
       const nameLines = sheet.wrap(update.name, fonts.regular, 8.4, nameWidth);
@@ -497,62 +525,8 @@ export async function buildPatchReportPdf(
       const cveLines = (cveIds.length > 0 ? cveIds : ["—"]).flatMap((id) =>
         sheet.wrap(id, fonts.mono, 7.6, TABLE_COLUMNS[2] - SPACE.cellX * 2),
       );
-      const bodyHeight = Math.max(
-        Math.max(1, nameLines.length) * TABLE_LEADING,
-        cveLines.length * CVE_LEADING,
-        9,
-      );
-      const rowHeight = SPACE.cellTop + bodyHeight + SPACE.cellBottom;
 
-      if (sheet.ensure(rowHeight)) {
-        sheet.text(
-          `${index + 1}. ${endpoint.name} (continued)`,
-          MARGIN.left,
-          sheet.y + 8,
-          { font: fonts.bold, size: 8.4, color: MUTED },
-        );
-        sheet.y += 20;
-        tableHeader(sheet);
-      }
-
-      const rowTop = sheet.y;
-      const baseline = rowTop + SPACE.cellTop;
-      if (row % 2 === 1) sheet.fill(rowTop, rowHeight - 1, WASH);
-
-      sheet.text(String(row + 1), MARGIN.left + 4, baseline, {
-        font: fonts.regular,
-        size: 8,
-        color: MUTED,
-      });
-      nameLines.forEach((line, lineIndex) => {
-        sheet.text(line, MARGIN.left + TABLE_COLUMNS[0] + SPACE.cellX, baseline + lineIndex * TABLE_LEADING, {
-          font: fonts.regular,
-          size: 8.4,
-          color: BODY,
-        });
-      });
-      // The KB number rides along with the name when there is room for it.
-      if (update.kb) {
-        const lastLine = nameLines[nameLines.length - 1] ?? "";
-        const used = fonts.regular.widthOfTextAtSize(safe(lastLine), 8.4);
-        const kb = fonts.regular.widthOfTextAtSize(safe(` · ${update.kb}`), 8.4);
-        if (used + kb <= nameWidth) {
-          sheet.text(
-            ` · ${update.kb}`,
-            MARGIN.left + TABLE_COLUMNS[0] + SPACE.cellX + used,
-            baseline + (nameLines.length - 1) * TABLE_LEADING,
-            { font: fonts.regular, size: 8.4, color: MUTED },
-          );
-        }
-      }
       const cveX = MARGIN.left + TABLE_COLUMNS[0] + TABLE_COLUMNS[1];
-      cveLines.forEach((line, lineIndex) => {
-        sheet.text(line, cveX + SPACE.cellX, baseline + lineIndex * CVE_LEADING, {
-          font: fonts.mono,
-          size: 7.6,
-          color: BODY,
-        });
-      });
       const severityX = cveX + TABLE_COLUMNS[2];
       const severityTone: ReportTone =
         update.severity.toLowerCase() === "critical"
@@ -560,14 +534,85 @@ export async function buildPatchReportPdf(
           : update.severity.toLowerCase() === "important"
             ? "pending"
             : "neutral";
-      sheet.text(update.severity || "—", severityX + SPACE.cellX, baseline, {
-        font: fonts.regular,
-        size: 8,
-        color: TONE_COLOR[severityTone],
-      });
 
-      sheet.rule(rowTop + rowHeight - 1, LINE, 0.5);
-      sheet.y = rowTop + rowHeight;
+      // A row is drawn in slices when its CVE list is longer than the space left
+      // on the page. An update can name forty bulletins, and forty lines do not
+      // fit under any header — the old code measured the row, started a new page
+      // if it did not fit, then spent another 43 pt on the "(continued)" heading
+      // and the table header without measuring that, so the tail of the list was
+      // drawn past the bottom margin, on top of the footer.
+      let cursor = 0;
+      let part = 0;
+      do {
+        // The first slice has to look like a row — its number, its name and a
+        // few bulletins — or it starts on the next page instead of a stub.
+        const minimum = part === 0 ? Math.min(3, cveLines.length) : 1;
+        if (linesThatFit() < minimum) {
+          sheet.newPage();
+          continued(`${index + 1}. ${endpoint.name} (continued)`);
+        }
+
+        const take = Math.min(Math.max(linesThatFit(), 1), cveLines.length - cursor);
+        const slice = cveLines.slice(cursor, cursor + take);
+        const bodyHeight = Math.max(
+          Math.max(1, nameLines.length) * TABLE_LEADING,
+          slice.length * CVE_LEADING,
+          9,
+        );
+        const rowHeight = SPACE.cellTop + bodyHeight + SPACE.cellBottom;
+        const rowTop = sheet.y;
+        const baseline = rowTop + SPACE.cellTop;
+        if (part === 0 && row % 2 === 1) sheet.fill(rowTop, rowHeight - 1, WASH);
+
+        sheet.text(String(row + 1), MARGIN.left + 4, baseline, {
+          font: fonts.regular,
+          size: 8,
+          color: MUTED,
+        });
+        nameLines.forEach((line, lineIndex) => {
+          sheet.text(
+            line,
+            MARGIN.left + TABLE_COLUMNS[0] + SPACE.cellX,
+            baseline + lineIndex * TABLE_LEADING,
+            { font: fonts.regular, size: 8.4, color: BODY },
+          );
+        });
+        // The KB number rides along with the name when there is room for it.
+        if (part === 0 && update.kb) {
+          const lastLine = nameLines[nameLines.length - 1] ?? "";
+          const used = fonts.regular.widthOfTextAtSize(safe(lastLine), 8.4);
+          const kb = fonts.regular.widthOfTextAtSize(safe(` · ${update.kb}`), 8.4);
+          if (used + kb <= nameWidth) {
+            sheet.text(
+              ` · ${update.kb}`,
+              MARGIN.left + TABLE_COLUMNS[0] + SPACE.cellX + used,
+              baseline + (nameLines.length - 1) * TABLE_LEADING,
+              { font: fonts.regular, size: 8.4, color: MUTED },
+            );
+          }
+        }
+        slice.forEach((line, lineIndex) => {
+          sheet.text(line, cveX + SPACE.cellX, baseline + lineIndex * CVE_LEADING, {
+            font: fonts.mono,
+            size: 7.6,
+            color: BODY,
+          });
+        });
+        // The severity belongs to the update, so it is printed once, beside the
+        // first line of the list rather than beside every slice of it.
+        if (part === 0) {
+          sheet.text(update.severity || "—", severityX + SPACE.cellX, baseline, {
+            font: fonts.regular,
+            size: 8,
+            color: TONE_COLOR[severityTone],
+          });
+        }
+
+        sheet.rule(rowTop + rowHeight - 1, LINE, 0.5);
+        sheet.y = rowTop + rowHeight;
+        cursor += take;
+        part += 1;
+      } while (cursor < cveLines.length);
     });
 
     sheet.y += SPACE.afterTable;

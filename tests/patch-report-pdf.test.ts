@@ -239,6 +239,40 @@ test("several CVE ids print one per line instead of running into the next column
   assert.doesNotMatch(text, /CVE-2025-21178, CVE-2025-21179/);
 });
 
+test("a long CVE list never prints on top of the footer", async () => {
+  // One update naming 120 bulletins is the case that broke: at ~10 pt a line that
+  // is taller than the page itself, so it has to be sliced, and every slice has
+  // to stop at the bottom margin. The footer rule sits 16 pt below that margin.
+  const many = Array.from({ length: 120 }, (_, index) => `CVE-2026-70${String(100 + index)}`).join(" ");
+  const bytes = await buildPatchReportPdf(
+    model({
+      endpoints: [
+        endpoint({
+          updates: [
+            { name: "Rollup for SQL Server 2019 (KB5040946)", kb: "KB5040946", cve: many, severity: "Critical" },
+            { name: "Defender platform update", kb: "KB4052623", cve: "CVE-2026-1234", severity: "Important" },
+          ],
+        }),
+      ],
+    }),
+  );
+
+  const drawn = placedText(bytes);
+  const footer = drawn.filter((entry) => entry.text.startsWith("Patch data as Action1"));
+  assert.ok(footer.length > 1, "the report spills onto more than one page");
+
+  // Every CVE id is above every footer's rule line (the text sits 11 pt under it).
+  const footerTop = Math.max(...footer.map((entry) => entry.y)) + 11;
+  const cves = drawn.filter((entry) => entry.text.startsWith("CVE-"));
+  assert.ok(cves.length >= 120, "all 120 ids are printed");
+  for (const cve of cves) {
+    assert.ok(
+      cve.y > footerTop,
+      `"${cve.text}" was drawn at y=${cve.y.toFixed(1)}, inside the footer band (top ${footerTop.toFixed(1)})`,
+    );
+  }
+});
+
 test("the CVE splitter keeps ids, uppercases them and drops repeats", () => {
   assert.deepEqual(splitCveIds("CVE-2025-1000, CVE-2025-1001"), ["CVE-2025-1000", "CVE-2025-1001"]);
   assert.deepEqual(splitCveIds("cve-2025-1000 CVE-2025-1000"), ["CVE-2025-1000"]);
