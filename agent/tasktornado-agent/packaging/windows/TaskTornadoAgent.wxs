@@ -4,32 +4,35 @@
 
   Two executables are installed, not one, and that is deliberate:
 
-    TaskTornadoAgent.exe     the agent itself — a Node single executable, which
+    TaskTornadoAgent.exe     the agent itself, a Node single executable, which
                              knows nothing about the Service Control Manager.
-    TaskTornadoAgentSvc.exe  WinSW, a ~1 MB wrapper whose only job is to be a
+    TaskTornadoAgentSvc.exe  WinSW, a 1 MB wrapper whose only job is to be a
                              Windows service and keep the agent running.
 
   Registering the agent's own exe as a service installs cleanly and then fails
-  to start with error 1053 ("did not respond in a timely fashion"). WinSW is the
-  smallest reliable way to avoid that, and it brings restart-on-failure and log
-  rotation with it through TaskTornadoAgentSvc.xml.
+  to start with error 1053 ("did not respond in a timely fashion"), which is the
+  failure WinSW exists to avoid. The service is therefore declared in the
+  component whose key path is TaskTornadoAgentSvc.exe.
 
-  The service is therefore registered on the wrapper, never on the agent: the
-  `<ServiceInstall>` sits in the component whose key path is
-  TaskTornadoAgentSvc.exe. A ServiceInstall in a component without that file
-  builds, installs, and leaves a service with no image to run.
+  The wizard asks the two questions a fresh install cannot answer for itself,
+  the portal URL and an API key, and writes C:\ProgramData\TaskTornado\agent.json
+  through the agent's own `configure` verb, so the ACL is the one the agent uses
+  rather than whatever an installer happens to set. Leaving both blank is
+  allowed: the service then serves the same two fields at
+  http://127.0.0.1:8791, which is also the page the installer opens when it
+  finishes.
+
+  Built in CI: the wix global tool, pinned to v5, with the UI extension, and
+  `wix build -arch x64` run from agent/tasktornado-agent. WiX resolves File and
+  Source paths against the working directory, not against this file.
 
   The agent is renamed on install to TaskTornadoAgent.exe because WinSW's XML
   names the process it starts; the release asset keeps its own name. Which
   binary is packaged is `-d AgentExe=...`, so the same fragment builds the x64
   and the arm64 MSI.
-
-  Built in CI: the wix global tool, pinned to v5, then `wix build -arch x64`,
-  run from agent/tasktornado-agent, which is what the Source paths are relative
-  to. WiX resolves them against the working directory, not against this file.
-  Not built on a Linux box: WiX is Windows-only.
 -->
-<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
   <Package
     Name="TaskTornado Server Agent"
     Manufacturer="TaskTornado"
@@ -41,6 +44,59 @@
     <MajorUpgrade DowngradeErrorMessage="A newer version of the TaskTornado agent is already installed." />
     <MediaTemplate EmbedCab="yes" />
 
+    <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+    <WixVariable Id="WixUILicenseRtf" Value="packaging\windows\License.rtf" />
+
+    <!-- The two answers from the wizard. Secure so the deferred action can read them. -->
+    <Property Id="PORTALURL" Value="https://tasktornado.vercel.app" Secure="yes" />
+    <Property Id="APIKEY" Secure="yes" />
+
+    <CustomAction
+      Id="ConfigureAgentData"
+      Property="ConfigureAgent"
+      Value="configure --portal &quot;[PORTALURL]&quot; --key &quot;[APIKEY]&quot;" />
+    <CustomAction
+      Id="ConfigureAgent"
+      FileRef="AgentExe"
+      ExeCommand="[CustomActionData]"
+      Execute="deferred"
+      Impersonate="no"
+      Return="ignore" />
+
+    <!-- Runs in the user's session, after the service is up. -->
+    <CustomAction
+      Id="OpenSettings"
+      Directory="INSTALLFOLDER"
+      ExeCommand="cmd /c start &quot;&quot; http://127.0.0.1:8791"
+      Execute="immediate"
+      Impersonate="yes"
+      Return="asyncNoWait" />
+
+    <UI>
+      <Dialog Id="PortalDlg" Width="370" Height="270" Title="TaskTornado Server Agent" NoMinimize="yes">
+        <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="WixUI_Bmp_Banner" />
+        <Control Id="Title" Type="Text" X="15" Y="6" Width="340" Height="15" Transparent="yes" NoPrefix="yes" Text="{\WixUI_Font_Title}Portal connection" />
+        <Control Id="Description" Type="Text" X="25" Y="23" Width="320" Height="15" Transparent="yes" NoPrefix="yes" Text="The agent needs the portal address and an API key before it can report." />
+        <Control Id="PortalLabel" Type="Text" X="15" Y="62" Width="340" Height="15" NoPrefix="yes" Text="Portal URL" />
+        <Control Id="PortalEdit" Type="Edit" X="15" Y="77" Width="340" Height="18" Property="PORTALURL" Text="https://tasktornado.vercel.app" />
+        <Control Id="KeyLabel" Type="Text" X="15" Y="102" Width="340" Height="15" NoPrefix="yes" Text="API key (tt_..., from Settings, Developers, marked as a server agent)" />
+        <Control Id="KeyEdit" Type="Edit" X="15" Y="117" Width="340" Height="18" Property="APIKEY" />
+        <Control Id="Note" Type="Text" X="15" Y="143" Width="340" Height="45" NoPrefix="yes" Text="Leave the key blank to enter it later at http://127.0.0.1:8791. The installer opens that page when it finishes." />
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="!(loc.WixUIBack)">
+          <Publish Event="NewDialog" Value="WelcomeEulaDlg" />
+        </Control>
+        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="!(loc.WixUINext)">
+          <Publish Event="NewDialog" Value="InstallDirDlg" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="!(loc.WixUICancel)">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+      </Dialog>
+
+      <Publish Dialog="WelcomeEulaDlg" Control="Next" Event="NewDialog" Value="PortalDlg" Order="4" />
+      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="OpenSettings" Condition="NOT Installed" />
+    </UI>
+
     <StandardDirectory Id="ProgramFiles64Folder">
       <Directory Id="INSTALLFOLDER" Name="TaskTornado Agent" />
     </StandardDirectory>
@@ -49,12 +105,31 @@
       <Directory Id="ShortcutFolder" Name="TaskTornado" />
     </StandardDirectory>
 
+    <!-- The agent keeps its config, state and log here; it must exist before the
+         service starts, or the first write is the thing that creates it. -->
+    <StandardDirectory Id="CommonAppDataFolder">
+      <Directory Id="ProgramDataTaskTornado" Name="TaskTornado">
+        <Directory Id="ProgramDataState" Name="state" />
+      </Directory>
+    </StandardDirectory>
+
     <Feature Id="Agent" Title="TaskTornado Server Agent" Level="1">
       <ComponentGroupRef Id="AgentFiles" />
       <ComponentGroupRef Id="AgentService" />
       <ComponentGroupRef Id="AgentShortcuts" />
+      <ComponentGroupRef Id="AgentData" />
     </Feature>
   </Package>
+
+  <Fragment>
+    <InstallExecuteSequence>
+      <Custom Action="ConfigureAgentData" Before="ConfigureAgent" />
+      <Custom
+        Action="ConfigureAgent"
+        After="InstallFiles"
+        Condition="PORTALURL &lt;&gt; &quot;&quot; AND APIKEY &lt;&gt; &quot;&quot;" />
+    </InstallExecuteSequence>
+  </Fragment>
 
   <Fragment>
     <ComponentGroup Id="AgentFiles" Directory="INSTALLFOLDER">
@@ -74,7 +149,6 @@
 
   <Fragment>
     <ComponentGroup Id="AgentService" Directory="INSTALLFOLDER">
-      <!-- The wrapper is the service: it starts TaskTornadoAgent.exe and restarts it. -->
       <Component Id="ServiceRegistration" Guid="74738942-4AE7-4C25-8402-273D23065D73">
         <File Id="ServiceHost" Source="vendor\TaskTornadoAgentSvc.exe" KeyPath="yes" />
         <ServiceInstall
@@ -92,6 +166,19 @@
           Stop="both"
           Remove="uninstall"
           Wait="yes" />
+      </Component>
+    </ComponentGroup>
+  </Fragment>
+
+  <Fragment>
+    <ComponentGroup Id="AgentData">
+      <Component Id="DataFolder" Directory="ProgramDataTaskTornado" Guid="3E7C1C21-6E52-4E36-9C4B-2F0E8E4D7A11">
+        <CreateFolder />
+        <RegistryValue Root="HKLM" Key="Software\TaskTornado\Agent" Name="DataDir" Type="string" Value="[ProgramDataTaskTornado]" KeyPath="yes" />
+      </Component>
+      <Component Id="StateFolder" Directory="ProgramDataState" Guid="5B2D9A34-1C77-4B0E-9A55-8C4D6E2F1B22">
+        <CreateFolder />
+        <RegistryValue Root="HKLM" Key="Software\TaskTornado\Agent" Name="StateDir" Type="string" Value="[ProgramDataState]" KeyPath="yes" />
       </Component>
     </ComponentGroup>
   </Fragment>

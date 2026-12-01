@@ -103,10 +103,12 @@ function failure(error: unknown): ServersInventory {
 
 /**
  * Budget for one cold inventory read. Action1 allows 50 endpoints per page, so a
- * 200-endpoint tenant needs four pages; without a ceiling a slow tenant could
- * hold a page render for a minute (each request also has a 12 s timeout).
+ * 2000-endpoint tenant needs 40 of them; at four in flight that is ten batches.
+ * The ceiling exists so a slow tenant cannot hold a request open indefinitely
+ * (each page also has its own 12 s timeout); the nightly job and "Sync now" both
+ * run with a serverless limit far above it.
  */
-const INVENTORY_BUDGET_MS = 12_000;
+const INVENTORY_BUDGET_MS = 25_000;
 const INVENTORY_CONCURRENCY = 4;
 
 /** A ready inventory is reused for a minute; a failure is never cached. */

@@ -77,8 +77,27 @@ it only if a configuration already exists.
 
 ```powershell
 msiexec /i TaskTornadoAgent.msi
-# then open http://127.0.0.1:8791 and enter the URL and key
+# the wizard asks for the portal URL and an API key; the agent is configured
+# and the service started before the installer finishes
 Get-Service TaskTornadoAgent
+```
+
+The wizard writes `C:\ProgramData\TaskTornado\agent.json` through
+`tasktornado-agent configure`, so the file gets the same ACL the agent uses
+rather than whatever the installer would have set. Leaving the key blank is
+allowed: the service then serves the same two fields at
+http://127.0.0.1:8791, which is the page the installer opens when it finishes.
+
+An unattended install takes the same answers as properties:
+
+```powershell
+msiexec /i TaskTornadoAgent.msi /qn PORTALURL=https://tasktornado.vercel.app APIKEY=tt_...
+```
+
+On a box that already has the software, the same thing without an installer:
+
+```powershell
+& "C:\Program Files\TaskTornado Agent\TaskTornadoAgent.exe" configure --portal https://tasktornado.vercel.app --key tt_...
 ```
 
 The MSI installs the agent plus **WinSW**, which is the actual service host. A

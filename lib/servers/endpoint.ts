@@ -5,7 +5,16 @@ import type { Action1Endpoint, Action1MissingUpdate } from "../integrations/acti
  * be unit-tested and reused by both the list and the endpoint detail page.
  */
 
-export const MAX_ENDPOINTS = 200;
+/**
+ * How many endpoints one inventory read may hold.
+ *
+ * Action1 answers 50 per page, so this is 40 pages. It used to be 200, which
+ * silently cut the list at the fourth page: a tenant with 600 servers saw 200
+ * of them and no indication that the rest existed, because `truncated` only
+ * fired past the cap. 2000 is a ceiling, not a target — the loop stops at
+ * `total_items`.
+ */
+export const MAX_ENDPOINTS = 2000;
 export const PAGE_SIZE = 50;
 
 /** Fields Action1 needs before it will answer. */

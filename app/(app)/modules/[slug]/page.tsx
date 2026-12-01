@@ -39,6 +39,8 @@ import {
 } from "@/lib/records/repository";
 import { listTasks } from "@/lib/tasks/repository";
 import { listAgents, listLatestReports } from "@/lib/agents/store";
+import { listDatabaseTargets } from "@/lib/agents/database-targets";
+import type { DatabaseTarget } from "@/lib/agents/database-target-types";
 import { originFrom } from "@/lib/mcp/origin";
 import { taskWindowFor } from "@/lib/task-window";
 import { taskWindowSettingsFor } from "@/lib/users/task-window";
@@ -135,11 +137,19 @@ export default async function ModulePage({ params, searchParams }: PageProps) {
           listAgents(),
           headers(),
         ]);
-        const latest = await listLatestReports(agents.map((agent) => agent.id));
+        const [latest, targets] = await Promise.all([
+          listLatestReports(agents.map((agent) => agent.id)),
+          listDatabaseTargets(),
+        ]);
+        const byAgent: Record<string, DatabaseTarget[]> = {};
+        for (const target of targets) {
+          (byAgent[target.agentId] ??= []).push(target);
+        }
         return (
           <AgentsView
             agents={agents}
             latest={latest}
+            targets={byAgent}
             error={error}
             canManage={can(user.role, "servers", "admin")}
             portalUrl={originFrom(requestHeaders)}

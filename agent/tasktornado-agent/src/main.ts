@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { DEFAULT_UI_PORT, configPath, loadConfig, logPath } from "./config.js";
+import { DEFAULT_UI_PORT, configPath, loadConfig, logPath, saveConfig } from "./config.js";
 import { createLogger } from "./log.js";
 import { Runtime } from "./runtime.js";
 import { startUi } from "./ui.js";
@@ -20,6 +20,8 @@ const USAGE = `TaskTornado Agent ${AGENT_VERSION}
 
   tasktornado-agent run                 run the collection loop (what the service starts)
   tasktornado-agent ui [--port 8791]    open the settings screen only
+  tasktornado-agent configure --portal https://portal --key tt_...
+                                        write agent.json without the browser (the MSI does this)
   tasktornado-agent collect             check in, collect and post once, then print the result
   tasktornado-agent install             install and start the service (Administrator / root)
   tasktornado-agent uninstall           stop and remove the service
@@ -63,6 +65,39 @@ async function main(): Promise<number> {
     const result = serviceStatus();
     console.log(result.message);
     return result.ok ? 0 : 1;
+  }
+
+  // `configure` is what the MSI runs after copying files: the installer asks a
+  // person for the portal URL and API key, and this writes them where the
+  // service reads them, with the ACL that keeps them off other accounts. It
+  // never starts a listener, so it is safe to run while the service is stopped.
+  if (command === "configure") {
+    const portal = flag(args, "--portal") ?? process.env.TT_AGENT_PORTAL ?? "";
+    const key = flag(args, "--key") ?? process.env.TT_AGENT_KEY ?? "";
+    const existing = loadConfig();
+
+    if (!portal.trim() || !key.trim()) {
+      console.error("Both --portal and --key are required. Leave them out of the MSI to configure at http://127.0.0.1:8791 instead.");
+      return 64;
+    }
+    if (!/^https?:\/\//i.test(portal.trim())) {
+      console.error(`The portal URL must start with http:// or https:// — got ${portal}`);
+      return 64;
+    }
+    if (!/^tt_/.test(key.trim())) {
+      console.error("That is not a TaskTornado API key: keys start with tt_.");
+      return 64;
+    }
+
+    const saved = saveConfig({
+      apiUrl: portal,
+      apiKey: key,
+      uiPort: existing?.uiPort ?? port,
+      intervalSeconds: existing?.intervalSeconds ?? 900,
+    });
+    console.log(`Wrote ${configPath()}`);
+    console.log(`Portal: ${saved.apiUrl}`);
+    return 0;
   }
 
   const config = loadConfig();
@@ -115,8 +150,20 @@ async function main(): Promise<number> {
   }
 
   runtime.start();
-  const ui = await startUi(runtime, logger, port);
-  logger.info(`agent running (settings http://127.0.0.1:${ui.port})`);
+
+  /**
+   * The settings page is a convenience; collecting is the job. A port already
+   * taken (a second copy of the agent, an operator's `ui` session) must not
+   * stop the service from reporting — it logs and the loop carries on.
+   */
+  let ui: { close: () => Promise<void> } | null = null;
+  try {
+    const started = await startUi(runtime, logger, port);
+    ui = started;
+    logger.info(`agent running (settings http://127.0.0.1:${started.port})`);
+  } catch (error) {
+    logger.error(`settings screen unavailable on port ${port}: ${(error as Error).message}`);
+  }
 
   let closing = false;
   const shutdown = (signal: string) => {
@@ -124,6 +171,7 @@ async function main(): Promise<number> {
     closing = true;
     logger.info(`${signal} received, stopping`);
     runtime.stop();
+    if (!ui) process.exit(0);
     void ui.close().then(() => process.exit(0));
     setTimeout(() => process.exit(0), 5_000).unref();
   };

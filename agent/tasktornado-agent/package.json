@@ -1,6 +1,6 @@
 {
   "name": "tasktornado-agent",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "private": true,
   "description": "TaskTornado server agent \u2014 collects the database snapshot and reports it to the portal.",
   "type": "module",

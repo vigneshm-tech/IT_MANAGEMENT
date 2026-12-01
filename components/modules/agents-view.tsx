@@ -36,12 +36,21 @@ import {
 import { agentFreshness, type AgentFreshness, windowLabel } from "@/lib/agents/core";
 import type { AgentRecord, AgentReportRow } from "@/lib/agents/store";
 import {
+  deleteDatabaseTargetAction,
   removeAgentAction,
   runAgentNowAction,
+  saveDatabaseTargetAction,
   setAgentEnabledAction,
   setAgentIntervalAction,
   setAgentWindowAction,
+  setDatabaseTargetEnabledAction,
 } from "@/app/(app)/modules/servers/actions";
+import {
+  DEFAULT_PORTS,
+  ENGINE_LABELS,
+  type DatabaseTarget,
+  type TargetEngine,
+} from "@/lib/agents/database-target-types";
 
 const INTERVALS: { seconds: number; label: string }[] = [
   { seconds: 60, label: "1 minute" },
@@ -172,6 +181,7 @@ function InstallCard({ portalUrl }: { portalUrl: string }) {
 export function AgentsView({
   agents,
   latest,
+  targets,
   canManage,
   portalUrl,
   error,
@@ -179,6 +189,8 @@ export function AgentsView({
   agents: AgentRecord[];
   /** The newest report per agent, keyed by agent id. */
   latest: Record<string, AgentReportRow>;
+  /** The database connections each agent was given, keyed by agent id. */
+  targets: Record<string, DatabaseTarget[]>;
   canManage: boolean;
   portalUrl: string;
   error: string | null;
@@ -480,6 +492,14 @@ export function AgentsView({
               </form>
             )}
 
+            {canManage && (
+              <ConnectionsPanel
+                agentId={viewing.id}
+                hostname={viewing.hostname}
+                connections={targets[viewing.id] ?? []}
+              />
+            )}
+
             {latest[viewing.id] ? (
               <div>
                 <span className="block text-[10.5px] font-medium uppercase tracking-[0.09em] text-muted">
@@ -510,3 +530,291 @@ function Detail({ label, value, mono }: { label: string; value: string; mono?: b
     </div>
   );
 }
+
+/* -------------------------------------------------------------------------- */
+/*  Database connections                                                      */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * The databases an agent collects from.
+ *
+ * They are configured here and not on the server: the password is sealed with
+ * the portal's key and handed to the agent on check-in, so a rebuild comes back
+ * with its connections already in place, and a rotated password is one edit
+ * rather than a visit to every box. Both engines take the same fields — what
+ * differs is the default port and the driver the agent picks.
+ */
+function ConnectionsPanel({
+  agentId,
+  hostname,
+  connections,
+}: {
+  agentId: string;
+  hostname: string;
+  connections: DatabaseTarget[];
+}) {
+  const [adding, setAdding] = useState(false);
+
+  return (
+    <div className="border border-line bg-canvas px-3 py-2.5">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[10.5px] font-medium uppercase tracking-[0.09em] text-muted">
+          Database connections · {connections.length}
+        </span>
+        <button
+          type="button"
+          onClick={() => setAdding((value) => !value)}
+          className="text-[11.5px] font-medium text-navy-soft transition hover:text-navy"
+        >
+          {adding ? "Cancel" : "Add a connection"}
+        </button>
+      </div>
+
+      <p className="mt-1 text-[11px] leading-relaxed text-muted">
+        SQL Server and MySQL. Passwords are sealed in the portal and reach {hostname} on its
+        next check-in; nothing is edited on the server.
+      </p>
+
+      {connections.length > 0 && (
+        <div className="mt-2 divide-y divide-line border border-line bg-surface">
+          {connections.map((connection) => (
+            <div key={connection.id} className="px-2.5 py-2">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span className="text-[12.5px] font-medium text-navy">{connection.name}</span>
+                <span className="text-[11px] text-muted">
+                  {ENGINE_LABELS[connection.engine]} · {connection.host}:{connection.port}
+                </span>
+                <span
+                  className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[10.5px] font-medium ${
+                    connection.enabled
+                      ? "border-[#cfe6d8] bg-success-soft text-success"
+                      : "border-line bg-canvas text-muted"
+                  }`}
+                >
+                  {connection.enabled ? "Collecting" : "Paused"}
+                </span>
+                <div className="ml-auto flex items-center gap-1.5">
+                  <form action={setDatabaseTargetEnabledAction}>
+                    <input type="hidden" name="targetId" value={connection.id} />
+                    <input type="hidden" name="enabled" value={connection.enabled ? "false" : "true"} />
+                    <button
+                      type="submit"
+                      className="text-[11px] font-medium text-navy-soft transition hover:text-navy"
+                    >
+                      {connection.enabled ? "Pause" : "Resume"}
+                    </button>
+                  </form>
+                  <form action={deleteDatabaseTargetAction}>
+                    <input type="hidden" name="targetId" value={connection.id} />
+                    <button
+                      type="submit"
+                      className="text-[11px] font-medium text-danger transition hover:underline"
+                    >
+                      Remove
+                    </button>
+                  </form>
+                </div>
+              </div>
+              <p className="mt-0.5 text-[11px] text-muted">
+                {connection.databases.length > 0
+                  ? connection.databases.join(", ")
+                  : "every user database"}{" "}
+                · {connection.lookbackDays}-day lookback
+                {connection.hasPassword ? "" : " · no password stored"}
+              </p>
+              <details className="mt-1">
+                <summary className="cursor-pointer text-[11px] text-navy-soft hover:text-navy">
+                  Edit
+                </summary>
+                <ConnectionForm agentId={agentId} connection={connection} />
+              </details>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {connections.length === 0 && !adding && (
+        <p className="mt-2 text-[11.5px] text-muted">
+          No connections yet. The agent collects the server&rsquo;s own inventory until one is added.
+        </p>
+      )}
+
+      {adding && (
+        <div className="mt-2 border border-line bg-surface px-2.5 py-2">
+          <ConnectionForm agentId={agentId} onDone={() => setAdding(false)} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ConnectionForm({
+  agentId,
+  connection,
+  onDone,
+}: {
+  agentId: string;
+  connection?: DatabaseTarget;
+  onDone?: () => void;
+}) {
+  const [engine, setEngine] = useState<TargetEngine>(connection?.engine ?? "sqlserver");
+
+  return (
+    <form
+      action={async (formData: FormData) => {
+        await saveDatabaseTargetAction(formData);
+        onDone?.();
+      }}
+      className="mt-2 grid grid-cols-2 gap-2"
+    >
+      <input type="hidden" name="agentId" value={agentId} />
+      {connection && <input type="hidden" name="targetId" value={connection.id} />}
+
+      <label className="col-span-2 block">
+        <span className="mb-1 block text-[11px] text-muted">Name</span>
+        <input
+          name="name"
+          required
+          defaultValue={connection?.name ?? ""}
+          placeholder="Thrissur shop SQL"
+          className={INPUT}
+        />
+      </label>
+
+      <label className="block">
+        <span className="mb-1 block text-[11px] text-muted">Engine</span>
+        <select
+          name="engine"
+          value={engine}
+          onChange={(event) => setEngine(event.target.value as TargetEngine)}
+          className={INPUT}
+        >
+          {(Object.keys(ENGINE_LABELS) as TargetEngine[]).map((value) => (
+            <option key={value} value={value}>
+              {ENGINE_LABELS[value]}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      <label className="block">
+        <span className="mb-1 block text-[11px] text-muted">Port</span>
+        <input
+          name="port"
+          type="number"
+          min={1}
+          max={65535}
+          key={engine}
+          defaultValue={String(connection?.port ?? DEFAULT_PORTS[engine])}
+          className={INPUT}
+        />
+      </label>
+
+      <label className="col-span-2 block">
+        <span className="mb-1 block text-[11px] text-muted">Host or IP</span>
+        <input
+          name="host"
+          required
+          defaultValue={connection?.host ?? ""}
+          placeholder="10.20.0.15 or SQL-BLR-01"
+          className={INPUT}
+        />
+      </label>
+
+      <label className="block">
+        <span className="mb-1 block text-[11px] text-muted">Login</span>
+        <input name="username" required defaultValue={connection?.username ?? ""} className={INPUT} />
+      </label>
+
+      <label className="block">
+        <span className="mb-1 block text-[11px] text-muted">Password</span>
+        <input
+          name="password"
+          type="password"
+          autoComplete="new-password"
+          required={!connection}
+          placeholder={connection?.hasPassword ? "unchanged" : ""}
+          className={INPUT}
+        />
+      </label>
+
+      <label className="col-span-2 block">
+        <span className="mb-1 block text-[11px] text-muted">
+          Databases — comma separated, blank for every user database
+        </span>
+        <input
+          name="databases"
+          defaultValue={connection?.databases.join(", ") ?? ""}
+          placeholder="eShopaid_Thrissur, eShopaid_Cochin"
+          className={INPUT}
+        />
+      </label>
+
+      <label className="block">
+        <span className="mb-1 block text-[11px] text-muted">Lookback (days)</span>
+        <input
+          name="lookbackDays"
+          type="number"
+          min={1}
+          max={90}
+          defaultValue={String(connection?.lookbackDays ?? 7)}
+          className={INPUT}
+        />
+      </label>
+
+      <label className="block">
+        <span className="mb-1 block text-[11px] text-muted">Store column</span>
+        <input name="storeCol" defaultValue={connection?.storeCol ?? ""} placeholder="store" className={INPUT} />
+      </label>
+
+      <label className="block">
+        <span className="mb-1 block text-[11px] text-muted">Sale table</span>
+        <input
+          name="saleTable"
+          defaultValue={connection?.saleTable ?? ""}
+          placeholder="auto-detected"
+          className={INPUT}
+        />
+      </label>
+
+      <label className="block">
+        <span className="mb-1 block text-[11px] text-muted">Store table</span>
+        <input
+          name="storeTable"
+          defaultValue={connection?.storeTable ?? ""}
+          placeholder="auto-detected"
+          className={INPUT}
+        />
+      </label>
+
+      <label className="block">
+        <span className="mb-1 block text-[11px] text-muted">Bill date column</span>
+        <input
+          name="billDateCol"
+          defaultValue={connection?.billDateCol ?? ""}
+          placeholder="billdate"
+          className={INPUT}
+        />
+      </label>
+
+      <label className="block">
+        <span className="mb-1 block text-[11px] text-muted">Bill time column</span>
+        <input
+          name="billTimeCol"
+          defaultValue={connection?.billTimeCol ?? ""}
+          placeholder="billtime"
+          className={INPUT}
+        />
+      </label>
+
+      <div className="col-span-2 flex items-center justify-end gap-2">
+        <button type="submit" className={buttonClass({ variant: "secondary", size: "sm" })}>
+          {connection ? "Save connection" : "Add connection"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+const INPUT =
+  "h-9 w-full rounded-md border border-line-strong bg-surface px-2 text-[12.5px] text-navy outline-none focus:border-navy";
