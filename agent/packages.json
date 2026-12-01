@@ -1,0 +1,64 @@
+{
+  "_comment": "Written by .github/workflows/agent-packages.yml when an agent-v* tag publishes a release. Empty `base` means no native package exists and the portal offers the installer script.",
+  "version": "2.2.0",
+  "release": "agent-v2.2.0",
+  "base": "https://github.com/vigneshm-tech/IT_MANAGEMENT/releases/download/agent-v2.2.0",
+  "files": [
+    {
+      "os": "windows",
+      "arch": "amd64",
+      "kind": "msi",
+      "file": "TaskTornadoAgent.msi",
+      "note": "Windows service installer"
+    },
+    {
+      "os": "windows",
+      "arch": "amd64",
+      "kind": "exe",
+      "file": "tasktornado-agent.exe",
+      "note": "Portable, no install"
+    },
+    {
+      "os": "windows",
+      "arch": "arm64",
+      "kind": "msi",
+      "file": "TaskTornadoAgent-arm64.msi",
+      "note": "Windows 11 on ARM, service installer"
+    },
+    {
+      "os": "windows",
+      "arch": "arm64",
+      "kind": "exe",
+      "file": "tasktornado-agent-arm64.exe",
+      "note": "Windows on ARM, portable"
+    },
+    {
+      "os": "linux",
+      "arch": "amd64",
+      "kind": "deb",
+      "file": "tasktornado-agent_2.2.0_amd64.deb",
+      "note": "Debian / Ubuntu · systemd"
+    },
+    {
+      "os": "linux",
+      "arch": "amd64",
+      "kind": "rpm",
+      "file": "tasktornado-agent-2.2.0-1.x86_64.rpm",
+      "note": "RHEL / Rocky / Alma · systemd"
+    },
+    {
+      "os": "linux",
+      "arch": "arm64",
+      "kind": "deb",
+      "file": "tasktornado-agent_2.2.0_arm64.deb",
+      "note": "Debian / Ubuntu on ARM · systemd"
+    },
+    {
+      "os": "linux",
+      "arch": "arm64",
+      "kind": "rpm",
+      "file": "tasktornado-agent-2.2.0-1.aarch64.rpm",
+      "note": "RHEL / Rocky on ARM · systemd"
+    }
+  ]
+}

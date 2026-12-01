@@ -1,0 +1,44 @@
+# One manifest, two package formats.
+#
+# nfpm builds the `.rpm` (and could build the `.deb`, but `build-deb.sh` does
+# that with `dpkg-deb` so a Debian box can produce its own package with nothing
+# installed). The binary in both is the same single executable produced by
+# `npm run dist` — there is no Node runtime to declare as a dependency, which is
+# the whole reason for the single-executable build.
+#
+#   nfpm package -f packaging/nfpm.yaml -p rpm -t dist/
+name: tasktornado-agent
+arch: ${ARCH}
+platform: linux
+version: ${VERSION}
+section: admin
+priority: optional
+maintainer: TaskTornado <support@tasktornado.app>
+vendor: TaskTornado
+homepage: https://tasktornado.vercel.app
+license: Proprietary
+description: |
+  Collects the POS database snapshot (SQL Server and MySQL) and posts it to the
+  TaskTornado portal, and reports the server's own inventory.
+  .
+  Configure the databases in the portal under Servers -> Agents. The portal URL
+  and API key are set once on the box with `tasktornado-agent ui`
+  (http://127.0.0.1:8791), then the service does the rest.
+contents:
+  - src: dist/tasktornado-agent
+    dst: /usr/bin/tasktornado-agent
+    file_info:
+      mode: 0755
+  - src: packaging/linux/tasktornado-agent.service
+    dst: /usr/lib/systemd/system/tasktornado-agent.service
+    file_info:
+      mode: 0644
+  - src: packaging/linux/agent.json.example
+    dst: /etc/tasktornado/agent.json.example
+    type: config|noreplace
+    file_info:
+      mode: 0644
+scripts:
+  postinstall: packaging/linux/postinstall.sh
+  preremove: packaging/linux/preremove.sh
+  postremove: packaging/linux/postremove.sh

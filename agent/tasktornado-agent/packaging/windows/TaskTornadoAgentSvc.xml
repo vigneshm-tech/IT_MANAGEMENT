@@ -1,0 +1,28 @@
+<!--
+  WinSW configuration for the Windows service.
+
+  WinSW is the service host; the agent is the process it starts. Paths use
+  %BASE%, which WinSW resolves to the folder this file lives in, so the MSI can
+  install anywhere without a custom action rewriting anything.
+
+  The agent keeps its own config in %ProgramData%\TaskTornado\agent.json and its
+  log in %ProgramData%\TaskTornado\state\agent.log; WinSW's copy of stdout is
+  only useful when the process dies before logging.
+-->
+<service>
+  <id>TaskTornadoAgent</id>
+  <name>TaskTornado Server Agent</name>
+  <description>Collects the POS billing snapshot and reports it to the TaskTornado portal.</description>
+  <executable>%BASE%\TaskTornadoAgent.exe</executable>
+  <arguments>run</arguments>
+  <workingdirectory>%BASE%</workingdirectory>
+  <env name="TT_AGENT_DIR" value="%ProgramData%\TaskTornado"/>
+  <env name="TT_AGENT_STATE" value="%ProgramData%\TaskTornado\state"/>
+  <logpath>%ProgramData%\TaskTornado\state</logpath>
+  <log mode="roll-by-size">
+    <sizeThreshold>5242880</sizeThreshold>
+    <keepFiles>2</keepFiles>
+  </log>
+  <onfailure action="restart" delay="15 sec"/>
+  <stoptimeout>20 sec</stoptimeout>
+</service>

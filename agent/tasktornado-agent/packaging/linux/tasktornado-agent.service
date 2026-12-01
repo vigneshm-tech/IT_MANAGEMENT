@@ -1,0 +1,26 @@
+[Unit]
+Description=TaskTornado Server Agent
+Documentation=https://tasktornado.vercel.app
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/tasktornado-agent run
+Environment=TT_AGENT_DIR=/etc/tasktornado
+Environment=TT_AGENT_STATE=/var/lib/tasktornado
+WorkingDirectory=/var/lib/tasktornado
+Restart=always
+RestartSec=15
+StateDirectory=tasktornado
+# The agent reads one 600 file and writes one log; it needs no other capability.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=tasktornado-agent
+
+[Install]
+WantedBy=multi-user.target

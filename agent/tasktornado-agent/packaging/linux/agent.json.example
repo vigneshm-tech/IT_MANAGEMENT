@@ -1,0 +1,6 @@
+{
+  "apiUrl": "https://tasktornado.vercel.app",
+  "apiKey": "tt_…",
+  "uiPort": 8791,
+  "intervalSeconds": 900
+}

@@ -1,0 +1,31 @@
+{
+  "name": "tasktornado-agent",
+  "version": "2.2.0",
+  "private": true,
+  "description": "TaskTornado server agent \u2014 collects the database snapshot and reports it to the portal.",
+  "type": "module",
+  "bin": {
+    "tasktornado-agent": "dist/main.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "start": "node dist/main.js run",
+    "ui": "node dist/main.js ui",
+    "bundle": "node build/bundle.mjs",
+    "dist": "npm run build && npm run bundle && node build/sea.mjs",
+    "test": "node tests/smoke.mjs",
+    "deb": "npm run dist && bash packaging/build-deb.sh"
+  },
+  "dependencies": {
+    "mssql": "^11.0.1",
+    "mysql2": "^3.11.5"
+  },
+  "devDependencies": {
+    "@types/mssql": "^12.3.2",
+    "@types/node": "^22.10.2",
+    "esbuild": "^0.28.2",
+    "postject": "^1.0.0-alpha.6",
+    "typescript": "^5.9.3"
+  }
+}
